@@ -49,11 +49,15 @@ const UpdateUserAccessBodySchema = z
 
 const REAUTH_MAX_AGE_SECONDS = 5 * 60;
 const CLOCK_SKEW_SECONDS = 60;
+const DEFAULT_LOCKOUT_THRESHOLD = 5;
+const DEFAULT_LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 
 export interface AdminUserRouteDeps {
   authVerifier: AuthVerifier;
   adminUserService: AdminUserService;
   rateLimitMax: number;
+  lockoutThreshold?: number;
+  lockoutDurationMs?: number;
 }
 
 function extractBearerToken(headerValue: string | undefined): string | null {
@@ -73,11 +77,43 @@ export function registerAdminUserRoutes(
   deps: AdminUserRouteDeps,
 ): void {
   const actorMap = new WeakMap<FastifyRequest, AuthActor>();
+  const lockoutThreshold = deps.lockoutThreshold ?? DEFAULT_LOCKOUT_THRESHOLD;
+  const lockoutDurationMs = deps.lockoutDurationMs ?? DEFAULT_LOCKOUT_DURATION_MS;
+  const failureTracker = new Map<string, { count: number; lockedUntilMs: number }>();
+
+  function getLockoutKey(request: FastifyRequest, actor?: AuthActor | null): string {
+    return actor?.id ? `actor:${actor.id}` : `ip:${request.ip}`;
+  }
+
+  function isLockedOut(key: string, nowMs: number): boolean {
+    const entry = failureTracker.get(key);
+    if (!entry) return false;
+    if (entry.lockedUntilMs > nowMs) return true;
+    if (entry.lockedUntilMs > 0 && entry.lockedUntilMs <= nowMs) {
+      failureTracker.delete(key);
+    }
+    return false;
+  }
+
+  function recordAuthFailure(key: string, nowMs: number): boolean {
+    const current = failureTracker.get(key) ?? { count: 0, lockedUntilMs: 0 };
+    const nextCount = current.count + 1;
+    if (nextCount >= lockoutThreshold) {
+      failureTracker.set(key, { count: nextCount, lockedUntilMs: nowMs + lockoutDurationMs });
+      return true;
+    }
+    failureTracker.set(key, { count: nextCount, lockedUntilMs: 0 });
+    return false;
+  }
+
+  function clearAuthFailures(key: string): void {
+    failureTracker.delete(key);
+  }
 
   function denyAuth(
     request: FastifyRequest,
     reply: FastifyReply,
-    statusCode: 401 | 403,
+    statusCode: 401 | 403 | 429,
     code: string,
     message: string,
     actor?: AuthActor | null,
@@ -103,29 +139,60 @@ export function registerAdminUserRoutes(
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<void> {
+    const nowMs = Date.now();
+    const ipKey = getLockoutKey(request, null);
+    if (isLockedOut(ipKey, nowMs)) {
+      denyAuth(
+        request,
+        reply,
+        429,
+        'ACCOUNT_TEMP_LOCKED',
+        'Too many failed attempts; temporarily locked',
+      );
+      return;
+    }
+
     const token = extractBearerToken(request.headers.authorization);
     if (!token) {
+      recordAuthFailure(ipKey, nowMs);
       denyAuth(request, reply, 401, 'UNAUTHORIZED', 'Authentication required');
       return;
     }
 
     const actor = await deps.authVerifier.verifyBearerToken(token);
     if (!actor) {
+      recordAuthFailure(ipKey, nowMs);
       denyAuth(request, reply, 401, 'UNAUTHORIZED', 'Invalid or expired token');
       return;
     }
 
+    const actorKey = getLockoutKey(request, actor);
+    if (isLockedOut(actorKey, nowMs)) {
+      denyAuth(
+        request,
+        reply,
+        429,
+        'ACCOUNT_TEMP_LOCKED',
+        'Too many failed attempts; account temporarily locked',
+        actor,
+      );
+      return;
+    }
+
     if (!actor.isActive) {
+      recordAuthFailure(actorKey, nowMs);
       denyAuth(request, reply, 403, 'ACCOUNT_INACTIVE', 'Account is deactivated', actor);
       return;
     }
 
     if (actor.role !== 'admin') {
+      recordAuthFailure(actorKey, nowMs);
       denyAuth(request, reply, 403, 'FORBIDDEN', 'Admin privileges required', actor);
       return;
     }
 
     if (actor.aal !== 'aal2') {
+      recordAuthFailure(actorKey, nowMs);
       denyAuth(
         request,
         reply,
@@ -137,8 +204,9 @@ export function registerAdminUserRoutes(
       return;
     }
 
-    const nowSec = Math.floor(Date.now() / 1000);
+    const nowSec = Math.floor(nowMs / 1000);
     if (!isRecentPasswordAuth(actor.passwordAuthAt, nowSec)) {
+      recordAuthFailure(actorKey, nowMs);
       denyAuth(
         request,
         reply,
@@ -150,6 +218,8 @@ export function registerAdminUserRoutes(
       return;
     }
 
+    clearAuthFailures(ipKey);
+    clearAuthFailures(actorKey);
     actorMap.set(request, actor);
   }
 

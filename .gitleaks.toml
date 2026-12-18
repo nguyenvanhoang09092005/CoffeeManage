@@ -4,7 +4,8 @@ title = "CoffeeManage gitleaks configuration"
 useDefault = true
 
 [allowlist]
-description = "Allow placeholder environment template"
+description = "Allow placeholder environment template and graphify SHA-256 stat cache hashes"
 paths = [
   '''^\.env\.example$''',
+  '''^graphify-out/cache/stat-index\.json$''',
 ]

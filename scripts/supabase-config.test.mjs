@@ -71,6 +71,13 @@ describe('supabase/config.toml security hardening', () => {
     expect(sections['auth.mfa.totp']?.verify_enabled).toBe(true);
   });
 
+  it('enables HIBP leaked password protection and strict auth rate limits', () => {
+    expect(sections['auth.password']?.hibp_enabled).toBe(true);
+    expect(sections['auth.rate_limit']?.sign_in_sign_ups).toBeLessThanOrEqual(10);
+    expect(sections['auth.rate_limit']?.token_verifications).toBeLessThanOrEqual(10);
+    expect(sections['auth.rate_limit']?.anonymous_users).toBe(0);
+  });
+
   it('never exposes internal app schema in [api] PostgREST schemas', () => {
     expect(Array.isArray(sections.api?.schemas)).toBe(true);
     expect(sections.api?.schemas).toContain('public');

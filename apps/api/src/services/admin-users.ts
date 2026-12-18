@@ -370,11 +370,12 @@ export function createAdminServicesFromClient(
         }
 
         if (patch.is_active === false) {
-          const { error: revokeError } = await supabase.rpc('admin_revoke_user_sessions', {
+          const { error: offboardError } = await supabase.rpc('offboard_employee', {
             p_user_id: userId,
+            p_reason: 'Admin deactivated account via /admin/users',
           });
-          if (revokeError) {
-            throw new UpstreamAuthError(`Failed to revoke user sessions: ${revokeError.message}`);
+          if (offboardError) {
+            throw new UpstreamAuthError(`Failed to offboard employee: ${offboardError.message}`);
           }
         }
       }

@@ -116,16 +116,29 @@ export default defineConfig(({ mode }) => {
               norm.includes('supabase-attendance-client') ||
               norm.includes('supabase-scheduling-client') ||
               norm.includes('supabase-inventory-client') ||
+              norm.includes('supabase-privacy-client') ||
               norm.includes('/src/features/operations/offline-store') ||
               norm.includes('/src/features/operations/invoice-provider')
             ) {
               return 'app-core';
             }
             if (
+              norm.includes('/src/pages/PrivacyPage') ||
+              norm.includes('/src/pages/AdminPrivacyPage') ||
+              norm.includes('/src/pages/AdminPayrollPage') ||
+              norm.includes('/src/pages/StaffPayslipsPage') ||
               norm.includes('/src/pages/ReportsDashboardPage') ||
               norm.includes('/src/components/reports/')
             ) {
-              return 'feature-reports';
+              return 'feature-admin';
+            }
+            if (
+              norm.includes('/src/pages/LoginPage') ||
+              norm.includes('/src/pages/MfaPage') ||
+              norm.includes('/src/pages/AccountPage') ||
+              norm.includes('/src/pages/ModulePlaceholderPage')
+            ) {
+              return 'feature-account';
             }
             if (
               norm.includes('/src/pages/InventoryPage') ||

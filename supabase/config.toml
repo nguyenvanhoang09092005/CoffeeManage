@@ -28,9 +28,12 @@ refresh_token_reuse_interval = 10
 enable_signup = false
 enable_anonymous_sign_ins = false
 enable_manual_linking = false
-# Chính sách mật khẩu chặt (>= 12 ký tự, đủ chữ hoa/thường/số/ký tự đặc biệt)
+# Chính sách mật khẩu chặt (>= 12 ký tự, đủ chữ hoa/thường/số/ký tự đặc biệt + chặn mật khẩu rò rỉ HIBP)
 minimum_password_length = 12
 password_requirements = "lower_upper_letters_digits_symbols"
+
+[auth.password]
+hibp_enabled = true
 
 [auth.email]
 enable_signup = false

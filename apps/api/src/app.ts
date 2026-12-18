@@ -90,7 +90,21 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
 
   const allowedOrigins = new Set(config.allowedOrigins);
 
-  app.register(helmet);
+  app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
+    },
+    frameguard: { action: 'deny' },
+    hsts: {
+      maxAge: 31_536_000,
+      includeSubDomains: true,
+    },
+  });
   app.register(rateLimit, {
     global: true,
     max: 100,

@@ -7,6 +7,7 @@ const STEPS = [
   ['run', 'typecheck'],
   ['run', 'test'],
   ['run', 'test:db'],
+  ['run', 'check:rls'],
   ['run', 'audit:prod'],
   ['run', 'check:secrets'],
   ['run', 'build'],

@@ -621,14 +621,17 @@ describe('AdminUserService critical rollback & revocation guarantees (items 10 &
     ]);
   });
 
-  it('revokes all user sessions via RPC when is_active is set to false', async () => {
+  it('revokes all user devices and sessions via offboard_employee RPC when is_active is set to false', async () => {
     const mock = makeMockClient();
     const { adminUserService } = createAdminServicesFromClient(mock.client);
 
     await adminUserService.updateUserAccess(actor, STAFF_ID, { is_active: false });
 
     expect(mock.updateUserById).toHaveBeenCalledWith(STAFF_ID, { ban_duration: '876000h' });
-    expect(mock.rpc).toHaveBeenCalledWith('admin_revoke_user_sessions', { p_user_id: STAFF_ID });
+    expect(mock.rpc).toHaveBeenCalledWith('offboard_employee', {
+      p_user_id: STAFF_ID,
+      p_reason: 'Admin deactivated account via /admin/users',
+    });
   });
 
   it('checks deleteUser error when profile insert fails during createUser rollback', async () => {

@@ -8,6 +8,7 @@ import {
   Flame,
   LayoutDashboard,
   ReceiptText,
+  ShieldCheck,
   Users,
   UtensilsCrossed,
   Wallet,
@@ -64,6 +65,8 @@ export function getSidebarNavForRole(role: AppRole): NavItem[] {
       { to: '/staff/order', label: 'Order', icon: Coffee },
       { to: '/staff/kds', label: 'Pha chế (KDS)', icon: Flame },
       { to: '/staff/cashier', label: 'Thu ngân', icon: CreditCard },
+      { to: '/admin/privacy', label: 'Pháp lý dữ liệu', icon: ShieldCheck },
+      { to: '/privacy', label: 'Quyền riêng tư', icon: ShieldCheck },
     ];
   }
   if (role === 'manager') {
@@ -74,6 +77,7 @@ export function getSidebarNavForRole(role: AppRole): NavItem[] {
       { to: '/staff/order', label: 'Order', icon: Coffee },
       { to: '/staff/kds', label: 'Pha chế (KDS)', icon: Flame },
       { to: '/staff/cashier', label: 'Thu ngân', icon: CreditCard },
+      { to: '/privacy', label: 'Quyền riêng tư', icon: ShieldCheck },
     ];
   }
   return [];

@@ -33,12 +33,12 @@ Không có hệ thống "an toàn tuyệt đối". Mục tiêu: nhiều lớp ph
 - **Ứng phó sự cố** (`docs/INCIDENT.md`): ai làm gì, cô lập (đổi khóa, khóa tài khoản), giữ log, khôi phục từ backup, thông báo vi phạm dữ liệu theo luật (legal-vn.md).
 
 ## Nghiệm thu P9 (tick hết mới qua phase)
-- [ ] `psql -f supabase/tests/*.sql` không có FAIL; mọi bảng public bật RLS
-- [ ] Không secret trong Git (gitleaks sạch, lịch sử cũng sạch)
+- [x] `psql -f supabase/tests/*.sql` không có FAIL; mọi bảng public bật RLS
+- [x] Không secret trong Git (gitleaks sạch, lịch sử cũng sạch)
 - [ ] `npm audit` không còn high/critical; image trivy sạch
 - [ ] Cloudflare WAF + rate limit hoạt động; IP gốc không truy cập trực tiếp được
-- [ ] MFA bật cho admin/manager; phiên hết hạn/thu hồi đúng
+- [x] MFA bật cho admin/manager; phiên hết hạn/thu hồi đúng
 - [ ] CSP/HSTS đúng (securityheaders.com ≥ A); không có mixed content
 - [ ] Backup tự động + đã restore thử thành công
 - [ ] Audit log ghi đủ sự kiện chủ chốt; cảnh báo hoạt động
-- [ ] Tài liệu sự cố + quy trình thu hồi quyền khi nhân viên nghỉ việc
+- [x] Tài liệu sự cố + quy trình thu hồi quyền khi nhân viên nghỉ việc

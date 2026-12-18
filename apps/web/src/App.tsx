@@ -13,6 +13,8 @@ import { PayrollProvider } from './features/payroll/payroll-context';
 import type { PayrollClient } from './features/payroll/types';
 import { ReportsProvider } from './features/reports/reports-context';
 import type { ReportsClient } from './features/reports/types';
+import { PrivacyProvider } from './features/privacy/privacy-context';
+import type { PrivacyClient } from './features/privacy/types';
 import type { InvoiceProvider } from './features/operations/invoice-provider';
 import type { OfflineStore } from './features/operations/offline-store';
 import { OperationsProvider } from './features/operations/operations-context';
@@ -36,6 +38,8 @@ const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const StaffPayslipsPage = lazy(() => import('./pages/StaffPayslipsPage'));
 const AdminPayrollPage = lazy(() => import('./pages/AdminPayrollPage'));
 const ReportsDashboardPage = lazy(() => import('./pages/ReportsDashboardPage'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const AdminPrivacyPage = lazy(() => import('./pages/AdminPrivacyPage'));
 
 function RouteLoadingFallback() {
   return (
@@ -68,6 +72,7 @@ export interface AppShellRouterProps {
   inventoryClient?: InventoryClient;
   payrollClient?: PayrollClient;
   reportsClient?: ReportsClient;
+  privacyClient?: PrivacyClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -82,6 +87,7 @@ export function AppShellRouter({
   inventoryClient,
   payrollClient,
   reportsClient,
+  privacyClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -102,6 +108,7 @@ export function AppShellRouter({
             <Route path="/staff/attendance" element={<StaffAttendancePage />} />
             <Route path="/staff/inventory" element={<InventoryPage />} />
             <Route path="/staff/payslips" element={<StaffPayslipsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/account" element={<AccountPage />} />
           </Route>
         </Route>
@@ -132,6 +139,7 @@ export function AppShellRouter({
             />
             <Route path="/admin/payroll" element={<AdminPayrollPage />} />
             <Route path="/admin/reports" element={<ReportsDashboardPage />} />
+            <Route path="/admin/privacy" element={<AdminPrivacyPage />} />
           </Route>
         </Route>
 
@@ -154,7 +162,9 @@ export function AppShellRouter({
           <SchedulingProvider client={schedulingClient}>
             <InventoryProvider client={inventoryClient}>
               <PayrollProvider client={payrollClient}>
-                <ReportsProvider client={reportsClient}>{routes}</ReportsProvider>
+                <ReportsProvider client={reportsClient}>
+                  <PrivacyProvider client={privacyClient}>{routes}</PrivacyProvider>
+                </ReportsProvider>
               </PayrollProvider>
             </InventoryProvider>
           </SchedulingProvider>
@@ -173,6 +183,7 @@ export interface AppProps {
   inventoryClient?: InventoryClient;
   payrollClient?: PayrollClient;
   reportsClient?: ReportsClient;
+  privacyClient?: PrivacyClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -187,6 +198,7 @@ export function App({
   inventoryClient,
   payrollClient,
   reportsClient,
+  privacyClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -202,6 +214,7 @@ export function App({
         inventoryClient={inventoryClient}
         payrollClient={payrollClient}
         reportsClient={reportsClient}
+        privacyClient={privacyClient}
         attendanceSelfieEnabled={attendanceSelfieEnabled}
         offlineStore={offlineStore}
         invoiceProvider={invoiceProvider}
