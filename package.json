@@ -14,6 +14,8 @@
   "scripts": {
     "dev:web": "npm --workspace @cafe-erp/web run dev",
     "dev:api": "npm --workspace @cafe-erp/api run dev",
+    "create:admin": "node scripts/create-first-admin.mjs",
+    "seed:dev": "node scripts/seed-dev-users.mjs",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces && npm run test:scripts",

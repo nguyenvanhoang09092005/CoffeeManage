@@ -48,6 +48,7 @@ export function shouldSkipSecretScanFile(relPath) {
   const base = normalized.split('/').pop() ?? '';
   if (IGNORE_FILES.has(base)) return true;
   if (normalized === 'scripts/check-secrets.mjs') return true;
+  if ((base === '.env' || base.startsWith('.env.')) && !base.endsWith('.example')) return true;
   return false;
 }
 

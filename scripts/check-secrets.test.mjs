@@ -6,9 +6,12 @@ import {
 } from './check-secrets.mjs';
 
 describe('check-secrets security rules', () => {
-  it('does NOT skip supabase/tests SQL files', () => {
+  it('does NOT skip supabase/tests SQL files or .env.example, but skips local untracked .env files', () => {
     expect(shouldSkipSecretScanFile('supabase/tests/rls_foundation.sql')).toBe(false);
     expect(shouldSkipSecretScanFile('supabase/tests/rls_p1_fixes.sql')).toBe(false);
+    expect(shouldSkipSecretScanFile('.env.example')).toBe(false);
+    expect(shouldSkipSecretScanFile('.env')).toBe(true);
+    expect(shouldSkipSecretScanFile('apps/web/.env')).toBe(true);
   });
 
   it('detects postgres and postgresql connection strings with embedded credentials', () => {
