@@ -20,6 +20,7 @@ npm-debug.log*
 
 # Local tooling / OS files
 supabase/.temp/
+.github/modernize/**
 .DS_Store
 Thumbs.db
 *.local
