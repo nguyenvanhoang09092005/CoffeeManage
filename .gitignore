@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Environment variables (never commit real secrets)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Build & cache outputs
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local tooling / OS files
+supabase/.temp/
+.DS_Store
+Thumbs.db
+*.local

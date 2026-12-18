@@ -1,0 +1,33 @@
+import { z } from 'zod';
+
+const AppEnvSchema = z.enum(['development', 'staging', 'production']);
+
+const WebEnvSchema = z.object({
+  VITE_APP_ENV: AppEnvSchema.default('development'),
+  VITE_SUPABASE_URL: z.string().url().default('http://127.0.0.1:54321'),
+  VITE_SUPABASE_ANON_KEY: z.string().default(''),
+  VITE_API_URL: z.string().url().default('http://127.0.0.1:3001'),
+});
+
+export interface WebEnv {
+  appEnv: 'development' | 'staging' | 'production';
+  supabaseUrl: string;
+  supabaseAnonKey: string;
+  apiUrl: string;
+}
+
+export function parseWebEnv(raw: Record<string, unknown>): WebEnv {
+  const parsed = WebEnvSchema.parse({
+    VITE_APP_ENV: raw.VITE_APP_ENV,
+    VITE_SUPABASE_URL: raw.VITE_SUPABASE_URL,
+    VITE_SUPABASE_ANON_KEY: raw.VITE_SUPABASE_ANON_KEY,
+    VITE_API_URL: raw.VITE_API_URL,
+  });
+
+  return {
+    appEnv: parsed.VITE_APP_ENV,
+    supabaseUrl: parsed.VITE_SUPABASE_URL,
+    supabaseAnonKey: parsed.VITE_SUPABASE_ANON_KEY,
+    apiUrl: parsed.VITE_API_URL,
+  };
+}
