@@ -22,11 +22,14 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then
     create role authenticated nologin;
   end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then
+    create role service_role nologin bypassrls;
+  end if;
 end $$;
-grant usage on schema public to anon, authenticated;
-grant usage on schema auth to anon, authenticated;
-grant execute on function auth.uid() to anon, authenticated;
-grant execute on function auth.jwt() to anon, authenticated;
+grant usage on schema public to anon, authenticated, service_role;
+grant usage on schema auth to anon, authenticated, service_role;
+grant execute on function auth.uid() to anon, authenticated, service_role;
+grant execute on function auth.jwt() to anon, authenticated, service_role;
 `;
 
 export function assertValidDbName(dbName) {
@@ -43,22 +46,47 @@ export function buildTestDatabaseUrl(baseUrl, testDbName) {
   return parsed.toString();
 }
 
-export function evaluateSqlTestOutput(output, exitCode) {
+export function parseExpectedPassCount(sql) {
+  const match = /^\s*--\s*@expect-pass:\s*(\d+)\s*$/m.exec(sql);
+  if (!match) return null;
+  const count = Number(match[1]);
+  if (!Number.isInteger(count) || count <= 0) return null;
+  return count;
+}
+
+export function resolveMissingRunnerBehavior(env) {
+  if (env.REQUIRE_DB_TESTS === '1') {
+    return 'fail';
+  }
+  if (env.SKIP_DB_TESTS === '1') {
+    return 'skip';
+  }
+  return 'fail';
+}
+
+export function evaluateSqlTestOutput(output, exitCode, expectedPassCount) {
   const lines = output.split(/\r?\n/);
   const failLines = lines.filter((line) => line.includes('FAIL'));
   const errorLines = lines.filter((line) => /(^|\s)ERROR:\s/.test(line));
   const passLines = lines.filter((line) => /\bPASS\b/.test(line));
 
+  const validExpected =
+    typeof expectedPassCount === 'number' &&
+    Number.isInteger(expectedPassCount) &&
+    expectedPassCount > 0;
+
   const passed =
     exitCode === 0 &&
     failLines.length === 0 &&
     errorLines.length === 0 &&
-    passLines.length > 0;
+    validExpected &&
+    passLines.length === expectedPassCount;
 
   return {
     passed,
     exitCode,
     passCount: passLines.length,
+    expectedPassCount: validExpected ? expectedPassCount : null,
     failLines,
     errorLines,
   };

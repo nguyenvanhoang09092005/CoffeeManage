@@ -6,11 +6,12 @@ import {
   assertValidDbName,
   buildTestDatabaseUrl,
   evaluateSqlTestOutput,
+  parseExpectedPassCount,
+  resolveMissingRunnerBehavior,
 } from './db-test-utils.mjs';
 
 const ROOT = process.cwd();
 const databaseUrl = process.env.DATABASE_URL?.trim();
-const required = process.env.REQUIRE_DB_TESTS === '1';
 const dockerContainer = process.env.DOCKER_PG_CONTAINER?.trim() || 'coffee-manage-postgres-dev';
 const dockerPgUser = process.env.DOCKER_PG_USER?.trim() || 'postgres';
 const testDbName = assertValidDbName(process.env.DB_TEST_NAME?.trim() || 'coffee_manage_test');
@@ -84,14 +85,17 @@ if (!runner) {
   const reason =
     'neither local psql+DATABASE_URL nor running Docker container ' +
     `(${dockerContainer}) is available`;
-  if (required) {
-    console.error(`[test:db] FAILED: REQUIRE_DB_TESTS=1 is set, but ${reason}.`);
-    process.exit(1);
+  const behavior = resolveMissingRunnerBehavior(process.env);
+  if (behavior === 'skip') {
+    console.warn(
+      `[test:db] WARNING: SKIP_DB_TESTS=1 is set — skipping SQL RLS tests (${reason}). Do NOT bypass in CI/release.`,
+    );
+    process.exit(0);
   }
-  console.log(
-    `[test:db] SKIPPED: ${reason}. Run "docker compose -f docker-compose.dev.yml up -d --wait" to enable local SQL RLS tests.`,
+  console.error(
+    `[test:db] FAILED (fail-closed): ${reason}. Start Postgres ("docker compose -f docker-compose.dev.yml up -d --wait") or pass SKIP_DB_TESTS=1 explicitly for local-only checks.`,
   );
-  process.exit(0);
+  process.exit(1);
 }
 
 console.log(`[test:db] Using runner: ${runner.mode} (isolated db: ${testDbName})`);
@@ -120,72 +124,83 @@ function dropTestDb() {
   runner.runSql('maintenance', sql);
 }
 
-let exitCode = 0;
-
-try {
-  // 1. Fresh isolated test database
+function prepareFreshDb(migrationFiles) {
   dropAndRecreateTestDb();
 
-  // 2. Bootstrap auth stub (mirrors Supabase auth schema for plain Postgres)
   const stubResult = runner.runSql('test', AUTH_STUB_SQL, ['-v', 'ON_ERROR_STOP=1']);
   if (stubResult.status !== 0) {
     console.error('[test:db] FAILED applying auth stub:');
     console.error(stubResult.stderr || stubResult.stdout);
+    return false;
+  }
+
+  for (const file of migrationFiles) {
+    const sql = readFileSync(join(migrationsDir, file), 'utf8');
+    const result = runner.runSql('test', sql, ['-v', 'ON_ERROR_STOP=1']);
+    if (result.status !== 0) {
+      console.error(`[test:db] FAILED applying migration ${file}:`);
+      console.error(result.stderr || result.stdout);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+let exitCode = 0;
+
+try {
+  const migrationFiles = readdirSync(migrationsDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+  console.log(`[test:db] Migrations: ${migrationFiles.join(', ')}`);
+
+  const testFiles = readdirSync(testsDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+
+  if (testFiles.length === 0) {
+    console.error(`[test:db] FAILED: no .sql test files found in ${testsDir}`);
     exitCode = 1;
   }
 
-  // 3. Apply migrations in deterministic filename order
-  if (exitCode === 0) {
-    const migrationFiles = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
-
-    for (const file of migrationFiles) {
-      console.log(`[test:db] Applying migration: ${file}`);
-      const sql = readFileSync(join(migrationsDir, file), 'utf8');
-      const result = runner.runSql('test', sql, ['-v', 'ON_ERROR_STOP=1']);
-      if (result.status !== 0) {
-        console.error(`[test:db] FAILED applying migration ${file}:`);
-        console.error(result.stderr || result.stdout);
-        exitCode = 1;
-        break;
-      }
-    }
-  }
-
-  // 4. Execute SQL RLS tests and fail on any FAIL / ERROR line or 0 PASS lines
-  if (exitCode === 0) {
-    const testFiles = readdirSync(testsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
-
-    if (testFiles.length === 0) {
-      console.error(`[test:db] FAILED: no .sql test files found in ${testsDir}`);
+  for (const file of testFiles) {
+    const sql = readFileSync(join(testsDir, file), 'utf8');
+    const expectedPassCount = parseExpectedPassCount(sql);
+    if (expectedPassCount === null) {
+      console.error(
+        `[test:db] FAILED in ${file}: missing required "-- @expect-pass: <N>" assertion count header.`,
+      );
       exitCode = 1;
+      continue;
     }
 
-    for (const file of testFiles) {
-      console.log(`[test:db] Running SQL test: ${file}`);
-      const sql = readFileSync(join(testsDir, file), 'utf8');
-      const result = runner.runSql('test', sql);
-      const combined = `${result.stdout}\n${result.stderr}`;
-      process.stdout.write(combined);
+    if (!prepareFreshDb(migrationFiles)) {
+      exitCode = 1;
+      break;
+    }
 
-      const evaluation = evaluateSqlTestOutput(combined, result.status);
-      if (!evaluation.passed) {
-        exitCode = 1;
-        console.error(
-          `[test:db] FAILED in ${file}: pass=${evaluation.passCount}, failLines=${evaluation.failLines.length}, errorLines=${evaluation.errorLines.length}, exit=${evaluation.exitCode}`,
-        );
-        for (const line of evaluation.failLines) {
-          console.error(`  [FAIL LINE] ${line}`);
-        }
-        for (const line of evaluation.errorLines) {
-          console.error(`  [ERROR LINE] ${line}`);
-        }
-      } else {
-        console.log(`[test:db] ${file}: ${evaluation.passCount} PASS, 0 FAIL, 0 ERROR`);
+    console.log(`[test:db] Running SQL test: ${file} (expecting ${expectedPassCount} PASS)`);
+    const result = runner.runSql('test', sql);
+    const combined = `${result.stdout}\n${result.stderr}`;
+    process.stdout.write(combined);
+
+    const evaluation = evaluateSqlTestOutput(combined, result.status, expectedPassCount);
+    if (!evaluation.passed) {
+      exitCode = 1;
+      console.error(
+        `[test:db] FAILED in ${file}: pass=${evaluation.passCount}/${evaluation.expectedPassCount}, failLines=${evaluation.failLines.length}, errorLines=${evaluation.errorLines.length}, exit=${evaluation.exitCode}`,
+      );
+      for (const line of evaluation.failLines) {
+        console.error(`  [FAIL LINE] ${line}`);
       }
+      for (const line of evaluation.errorLines) {
+        console.error(`  [ERROR LINE] ${line}`);
+      }
+    } else {
+      console.log(
+        `[test:db] ${file}: ${evaluation.passCount}/${evaluation.expectedPassCount} PASS, 0 FAIL, 0 ERROR`,
+      );
     }
   }
 } finally {
@@ -196,4 +211,4 @@ if (exitCode !== 0) {
   process.exit(exitCode);
 }
 
-console.log('[test:db] PASS: all migrations applied and SQL tests passed.');
+console.log('[test:db] PASS: all migrations applied and SQL tests passed with exact assertion counts.');

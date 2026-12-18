@@ -40,7 +40,7 @@ secure_password_change = true
 max_frequency = "1m0s"
 
 [auth.mfa]
-max_enrolled_factors = 10
+max_enrolled_factors = 3
 
 [auth.mfa.totp]
 enroll_enabled = true

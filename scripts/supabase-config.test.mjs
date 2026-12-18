@@ -4,47 +4,76 @@ import { describe, expect, it } from 'vitest';
 
 const configPath = join(process.cwd(), 'supabase', 'config.toml');
 
+function parseTomlSections(content) {
+  const sections = { root: {} };
+  let current = 'root';
+
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, '').trim();
+    if (!line) continue;
+
+    const sectionMatch = /^\[([^\]]+)\]$/.exec(line);
+    if (sectionMatch) {
+      current = sectionMatch[1].trim();
+      sections[current] = sections[current] ?? {};
+      continue;
+    }
+
+    const kvMatch = /^([A-Za-z0-9_]+)\s*=\s*(.+)$/.exec(line);
+    if (!kvMatch) continue;
+
+    const key = kvMatch[1];
+    const rawVal = kvMatch[2].trim();
+    let value = rawVal;
+    if (rawVal === 'true') value = true;
+    else if (rawVal === 'false') value = false;
+    else if (/^\d+$/.test(rawVal)) value = Number(rawVal);
+    else if (rawVal.startsWith('"') && rawVal.endsWith('"')) value = rawVal.slice(1, -1);
+    else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
+      value = rawVal
+        .slice(1, -1)
+        .split(',')
+        .map((item) => item.trim().replace(/^"|"$/g, ''))
+        .filter(Boolean);
+    }
+
+    sections[current][key] = value;
+  }
+
+  return sections;
+}
+
 describe('supabase/config.toml security hardening', () => {
-  it('disables public signup and anonymous sign-ins', () => {
-    const content = readFileSync(configPath, 'utf8');
-    expect(content).toMatch(/^\s*enable_signup\s*=\s*false\b/m);
-    expect(content).toMatch(/^\s*enable_anonymous_sign_ins\s*=\s*false\b/m);
+  const sections = parseTomlSections(readFileSync(configPath, 'utf8'));
+
+  it('disables public signup in BOTH [auth] and [auth.email], and disables anonymous sign-ins', () => {
+    expect(sections.auth?.enable_signup).toBe(false);
+    expect(sections['auth.email']?.enable_signup).toBe(false);
+    expect(sections.auth?.enable_anonymous_sign_ins).toBe(false);
+    expect(sections.auth?.enable_manual_linking).toBe(false);
   });
 
-  it('enforces password length >= 12 and short-lived JWT <= 900s', () => {
-    const content = readFileSync(configPath, 'utf8');
-    const pwdMatch = content.match(/^\s*minimum_password_length\s*=\s*(\d+)/m);
-    const jwtMatch = content.match(/^\s*jwt_expiry\s*=\s*(\d+)/m);
-
-    expect(pwdMatch).not.toBeNull();
-    expect(Number(pwdMatch?.[1])).toBeGreaterThanOrEqual(12);
-
-    expect(jwtMatch).not.toBeNull();
-    expect(Number(jwtMatch?.[1])).toBeLessThanOrEqual(900);
-    expect(Number(jwtMatch?.[1])).toBeGreaterThanOrEqual(300);
+  it('enforces password length >= 12, strong password_requirements, and short-lived JWT <= 900s', () => {
+    expect(sections.auth?.minimum_password_length).toBeGreaterThanOrEqual(12);
+    expect(sections.auth?.password_requirements).toBe('lower_upper_letters_digits_symbols');
+    expect(sections.auth?.jwt_expiry).toBeLessThanOrEqual(900);
+    expect(sections.auth?.jwt_expiry).toBeGreaterThanOrEqual(300);
   });
 
   it('enables refresh token rotation with bounded reuse interval', () => {
-    const content = readFileSync(configPath, 'utf8');
-    expect(content).toMatch(/^\s*enable_refresh_token_rotation\s*=\s*true\b/m);
-    const reuseMatch = content.match(/^\s*refresh_token_reuse_interval\s*=\s*(\d+)/m);
-    expect(reuseMatch).not.toBeNull();
-    expect(Number(reuseMatch?.[1])).toBeLessThanOrEqual(10);
+    expect(sections.auth?.enable_refresh_token_rotation).toBe(true);
+    expect(sections.auth?.refresh_token_reuse_interval).toBeLessThanOrEqual(10);
   });
 
-  it('enables MFA TOTP enroll and verify', () => {
-    const content = readFileSync(configPath, 'utf8');
-    const totpSection = content.match(/\[auth\.mfa\.totp\][\s\S]*?(?=\n\[|$)/);
-    expect(totpSection).not.toBeNull();
-    expect(totpSection?.[0]).toMatch(/^\s*enroll_enabled\s*=\s*true\b/m);
-    expect(totpSection?.[0]).toMatch(/^\s*verify_enabled\s*=\s*true\b/m);
+  it('enables MFA TOTP enroll/verify and limits max_enrolled_factors to 3', () => {
+    expect(sections['auth.mfa']?.max_enrolled_factors).toBe(3);
+    expect(sections['auth.mfa.totp']?.enroll_enabled).toBe(true);
+    expect(sections['auth.mfa.totp']?.verify_enabled).toBe(true);
   });
 
-  it('never exposes internal app schema in PostgREST api schemas', () => {
-    const content = readFileSync(configPath, 'utf8');
-    const schemasMatch = content.match(/^\s*schemas\s*=\s*\[([^\]]*)\]/m);
-    expect(schemasMatch).not.toBeNull();
-    expect(schemasMatch?.[1]).toContain('"public"');
-    expect(schemasMatch?.[1]).not.toContain('"app"');
+  it('never exposes internal app schema in [api] PostgREST schemas', () => {
+    expect(Array.isArray(sections.api?.schemas)).toBe(true);
+    expect(sections.api?.schemas).toContain('public');
+    expect(sections.api?.schemas).not.toContain('app');
   });
 });

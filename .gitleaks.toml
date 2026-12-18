@@ -4,8 +4,7 @@ title = "CoffeeManage gitleaks configuration"
 useDefault = true
 
 [allowlist]
-description = "Allow placeholder environment templates and test fixtures"
+description = "Allow placeholder environment template"
 paths = [
   '''^\.env\.example$''',
-  '''^supabase/tests/.*\.sql$''',
 ]
