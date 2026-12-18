@@ -1,8 +1,9 @@
+-- @expect-pass: 34
 -- Kiểm thử RLS cho migration 0002: legal_params, consents, data_requests, idempotency_keys và app.require_aal2().
 \set ON_ERROR_STOP off
 set client_min_messages = notice;
 
--- Dữ liệu mẫu (idempotent nếu chạy nối tiếp sau rls_foundation.sql)
+-- Dữ liệu mẫu
 insert into auth.users(id) values
  ('00000000-0000-0000-0000-0000000000a1'),
  ('00000000-0000-0000-0000-0000000000b1'),
@@ -23,39 +24,39 @@ insert into public.profiles(id, branch_id, role, full_name, is_active) values
 on conflict (id) do update set is_active = excluded.is_active, role = excluded.role, branch_id = excluded.branch_id;
 
 -- ===== 1. Kiểm tra dữ liệu seed legal_params (NĐ 293/2025, NĐ 399/2026 & placeholders) =====
-select case when
+select case when count(*) = 1 and bool_and(
   (value->>'region_1')::int = 5310000 and
   (value->>'region_2')::int = 4730000 and
   (value->>'region_3')::int = 4140000 and
   (value->>'region_4')::int = 3700000 and
   needs_verification = false
-  then 'PASS' else 'FAIL' end || ' seed lương tối thiểu tháng 2026 đúng NĐ 293/2025/NĐ-CP'
+) then 'PASS' else 'FAIL' end || ' seed lương tối thiểu tháng 2026 đúng NĐ 293/2025/NĐ-CP'
 from public.legal_params
 where key = 'min_wage_monthly' and effective_from = date '2026-01-01';
 
-select case when
+select case when count(*) = 1 and bool_and(
   (value->>'region_1')::int = 25500 and
   (value->>'region_2')::int = 22700 and
   (value->>'region_3')::int = 19900 and
   (value->>'region_4')::int = 17800 and
   needs_verification = false
-  then 'PASS' else 'FAIL' end || ' seed lương tối thiểu giờ 2026 đúng NĐ 293/2025/NĐ-CP'
+) then 'PASS' else 'FAIL' end || ' seed lương tối thiểu giờ 2026 đúng NĐ 293/2025/NĐ-CP'
 from public.legal_params
 where key = 'min_wage_hourly' and effective_from = date '2026-01-01';
 
-select case when
+select case when count(*) = 1 and bool_and(
   (value->>'region_1')::int = 5700000 and
   (value->>'region_2')::int = 5080000 and
   (value->>'region_3')::int = 4450000 and
   (value->'region_4') = 'null'::jsonb and
   needs_verification = true
-  then 'PASS' else 'FAIL' end || ' seed lương tối thiểu tháng 2027 đúng NĐ 399/2026 (vùng IV rỗng, needs_verification=true)'
+) then 'PASS' else 'FAIL' end || ' seed lương tối thiểu tháng 2027 đúng NĐ 399/2026 (vùng IV rỗng, needs_verification=true)'
 from public.legal_params
 where key = 'min_wage_monthly' and effective_from = date '2027-01-01';
 
-select case when count(*) = 3 then 'PASS' else 'FAIL' end || ' tham số luật khác (BHXH, thuế TNCN, OT) rỗng và needs_verification=true'
+select case when count(*) = 4 then 'PASS' else 'FAIL' end || ' tham số luật khác (BHXH, thuế TNCN, OT, retention) rỗng và needs_verification=true'
 from public.legal_params
-where key in ('bhxh_rates', 'pit_rules', 'overtime_rules')
+where key in ('bhxh_rates', 'pit_rules', 'overtime_rules', 'retention_policy')
   and value = '{}'::jsonb
   and needs_verification = true;
 
@@ -99,7 +100,7 @@ insert into public.legal_params(key, value, effective_from, source_url, needs_ve
 values ('test_param_aal2', '{"ok": true}'::jsonb, date '2026-06-01', 'https://example.com', true);
 update public.legal_params set needs_verification = false where key = 'test_param_aal2';
 
-select case when needs_verification = false then 'PASS' else 'FAIL' end || ' admin aal2 ghi và sửa được legal_params'
+select case when count(*) = 1 and bool_and(needs_verification = false) then 'PASS' else 'FAIL' end || ' admin aal2 ghi và sửa được legal_params'
 from public.legal_params where key = 'test_param_aal2';
 
 select case when count(*) >= 2 then 'PASS' else 'FAIL' end || ' legal_params ghi audit_log khi thêm/sửa'
@@ -162,7 +163,7 @@ do $$ begin
     raise notice 'FAIL staff truy cập được idempotency_keys';
   exception when insufficient_privilege then raise notice 'PASS chặn staff truy cập idempotency_keys'; end;
 end $$;
-select case when status = 'pending' then 'PASS' else 'FAIL' end || ' chặn staff tự duyệt data_request'
+select case when count(*) = 1 and bool_and(status = 'pending') then 'PASS' else 'FAIL' end || ' chặn staff tự duyệt data_request'
 from public.data_requests where id = '55555555-5555-5555-5555-555555555555';
 
 -- Staff CN2 và Manager CN1 không thấy consent & data_request của Staff CN1
@@ -184,17 +185,17 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
 set request.jwt.claim.aal = 'aal1';
 update public.data_requests set status = 'completed', resolution_note = 'aal1 hack'
 where id = '55555555-5555-5555-5555-555555555555';
-select case when status = 'pending' then 'PASS' else 'FAIL' end || ' chặn admin aal1 cập nhật data_requests'
+set request.jwt.claim.aal = 'aal2';
+select case when count(*) = 1 and bool_and(status = 'pending') then 'PASS' else 'FAIL' end || ' chặn admin aal1 cập nhật data_requests'
 from public.data_requests where id = '55555555-5555-5555-5555-555555555555';
 
-set request.jwt.claim.aal = 'aal2';
 update public.data_requests
    set status = 'completed',
        resolution_note = 'Đã cung cấp bản sao dữ liệu',
        handled_by = auth.uid(),
        handled_at = now()
  where id = '55555555-5555-5555-5555-555555555555';
-select case when status = 'completed' then 'PASS' else 'FAIL' end || ' admin aal2 xử lý được data_requests'
+select case when count(*) = 1 and bool_and(status = 'completed') then 'PASS' else 'FAIL' end || ' admin aal2 xử lý được data_requests'
 from public.data_requests where id = '55555555-5555-5555-5555-555555555555';
 select case when count(*) = 1 then 'PASS' else 'FAIL' end || ' admin đọc được consents nhân viên' from public.consents;
 
