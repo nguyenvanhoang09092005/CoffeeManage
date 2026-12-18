@@ -121,9 +121,11 @@ select case when count(*) = 1 and bool_and(total_vnd = 0 and created_at > now() 
   then 'PASS' else 'FAIL' end || ' M3: trigger BEFORE INSERT ép total_vnd=0 và created_at=now()'
 from public.orders where client_key = '44444444-4444-4444-4444-444444444442';
 
--- ===== Mục 4: advance_order giữ quyền staff thu ngân ('paid'), vẫn chặn 'void', chặn chi nhánh khác & khóa =====
+-- ===== Mục 4: advance_order giữ quyền staff thu ngân ('paid' kèm payment hợp lệ), vẫn chặn 'void', chặn chi nhánh khác & khóa =====
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+insert into public.order_items(order_id, menu_item_id, qty)
+values ((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), '33333333-3333-3333-3333-333333333333', 1);
 select case when (
   public.advance_order(
     (select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'sent'
@@ -132,6 +134,7 @@ select case when (
   and (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'preparing')).status = 'preparing'
   and (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'ready')).status = 'ready'
   and (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'served')).status = 'served'
+  and (public.record_payment((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'cash', 25000)).amount_vnd = 25000
   and (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'paid')).status = 'paid'
 then 'PASS' else 'FAIL' end || ' M4: staff thu ngân chuyển được đơn từ open tới paid';
 

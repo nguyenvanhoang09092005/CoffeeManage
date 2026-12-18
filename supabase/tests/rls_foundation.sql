@@ -60,7 +60,7 @@ select case when count(*) = 0 then 'PASS' else 'FAIL' end || ' CN2 không thấy
 reset role; set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
 select case when (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444444'),'sent')).status = 'sent'
             then 'PASS' else 'FAIL' end || ' manager chuyển trạng thái hợp lệ';
-select case when (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444444'),'void')).status = 'void'
+select case when (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444444'),'void','Khách đổi món')).status = 'void'
             then 'PASS' else 'FAIL' end || ' manager hủy đơn';
 
 -- ===== Admin đọc audit; audit bất biến =====
