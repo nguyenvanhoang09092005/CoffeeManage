@@ -1,0 +1,57 @@
+{
+  "version": "1.23.16",
+  "notificationList": [
+    {
+      "name": "Telegram Ops Alert",
+      "type": "telegram",
+      "telegramBotToken": "REPLACE_WITH_ALERT_TELEGRAM_BOT_TOKEN",
+      "telegramChatID": "REPLACE_WITH_ALERT_TELEGRAM_CHAT_ID",
+      "isDefault": true
+    },
+    {
+      "name": "Email Ops Alert",
+      "type": "smtp",
+      "smtpHost": "smtp.MAIL_PROVIDER_PLACEHOLDER",
+      "smtpPort": 587,
+      "smtpSecure": false,
+      "smtpUsername": "alerts@DOMAIN_PLACEHOLDER",
+      "smtpPassword": "REPLACE_WITH_SMTP_PASSWORD",
+      "smtpFrom": "alerts@DOMAIN_PLACEHOLDER",
+      "smtpTo": "owner@DOMAIN_PLACEHOLDER",
+      "isDefault": true
+    }
+  ],
+  "monitorList": [
+    {
+      "name": "Cafe ERP API /healthz",
+      "type": "http",
+      "url": "https://DOMAIN_PLACEHOLDER/healthz",
+      "method": "GET",
+      "interval": 60,
+      "retryInterval": 20,
+      "maxretries": 3,
+      "accepted_statuscodes": ["200"],
+      "keyword": "\"status\":\"ok\""
+    },
+    {
+      "name": "Cafe ERP Web Shell",
+      "type": "http",
+      "url": "https://DOMAIN_PLACEHOLDER/login",
+      "method": "GET",
+      "interval": 60,
+      "retryInterval": 20,
+      "maxretries": 3,
+      "accepted_statuscodes": ["200"]
+    },
+    {
+      "name": "Cafe ERP Internal API /health",
+      "type": "http",
+      "url": "http://api:4000/health",
+      "method": "GET",
+      "interval": 30,
+      "retryInterval": 15,
+      "maxretries": 3,
+      "accepted_statuscodes": ["200"]
+    }
+  ]
+}

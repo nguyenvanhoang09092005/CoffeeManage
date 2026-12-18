@@ -1,10 +1,10 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: P9 Hardening + pháp lý (xong toàn bộ phần mã nguồn/test/tài liệu; **chưa tag `p9-done`** vì còn 5/9 mục nghiệm thu `security.md` phụ thuộc hạ tầng P10)
-- **Task kế tiếp (đúng 1 việc):** Phase P10 Triển khai thật, backup/restore, Cloudflare WAF, giám sát/cảnh báo & hoàn tất 5/9 mục hạ tầng của `security.md` để tag `p9-done` + `p10-done`
+- Phase hiện tại: P10 Triển khai, backup/restore, giám sát, hiệu năng & UAT (**hoàn tất phần mã nguồn/cấu hình/tài liệu/test**, tag `p10-done`)
+- **Task kế tiếp (đúng 1 việc):** Cung cấp VPS/domain thật để điền placeholder hạ tầng, chạy nghiệm thu Go-Live (5/9 mục hạ tầng P9 + k6 thực tế + ký duyệt `docs/UAT.md`) và gắn tag `p9-done`
 - Cập nhật lần cuối: 2026-12-18
-- Dở dang (nếu có): 5/9 mục `references/security.md` §Nghiệm thu P9 chờ VPS/domain thật (Trivy image, Cloudflare WAF + chặn IP gốc, `securityheaders.com ≥ A`, backup+restore thật, cảnh báo hạ tầng)
+- Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
 
 ## Checklist phase
 - [x] P0 Khởi tạo, CI, env mẫu, gitleaks
@@ -16,33 +16,33 @@
 - [x] P6 Kho (`p6-done`)
 - [x] P7 Lương (`p7-done`)
 - [x] P8 Báo cáo + hóa đơn điện tử adapter (`p8-done`)
-- [ ] P9 Hardening + pháp lý (4/9 nghiệm thu cục bộ xanh; 5/9 chờ hạ tầng P10)
-- [ ] P10 Deploy + backup + UAT
+- [ ] P9 Hardening + pháp lý (4/9 cục bộ xanh; 5/9 chờ VPS/domain thật ở Go-Live)
+- [x] P10 Deploy + backup + giám sát + hiệu năng + UAT (`p10-done`)
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).
 - Tiền: int VND. Giờ: UTC lưu, hiển thị Asia/Ho_Chi_Minh. Tham số luật ở `legal_params` (`needs_verification = true` nếu chưa xác minh).
 - Monorepo: npm workspaces (`apps/web`, `apps/api`), Vitest, ESLint flat config, Zod v4 (`^4.6.7`, `zod/v4-mini` ở web), GitHub Actions ghim SHA.
 - Auth: tắt signup công khai, mật khẩu ≥12 + HIBP (`supabase/config.toml`), JWT 900s, MFA TOTP. Admin API (`/admin/users`) buộc `admin`+`aal2`+`amr.password` ≤5p + khóa tạm sau 5 lần sai (`429 ACCOUNT_TEMP_LOCKED`).
-- CI fail-closed cho `test:db`, `check:rls`, `gitleaks`; workflow `.github/workflows/security.yml` chạy Semgrep, Trivy, OWASP ZAP baseline (ghim SHA).
-- UI/PWA (P2–P8): `design-system/MASTER.md`, Tailwind v4 + shadcn/ui, lazy routes (`initial JS 181.8 KB`, `total 249.4 KB` gzip), PWA `prompt`, CSP chặt (`frame-ancestors 'none'`), cấm `dangerouslySetInnerHTML`.
-- P3–P8: `0004`–`0009` (Order/KDS/VietQR/MockInvoiceProvider, Chấm công GPS/device/selfie tắt, Xếp lịch `btree_gist`, Kho FEFO/giá vốn BQGQ, Lương tất định + PDF + AAL2, Báo cáo 9 MV + CSV/XLSX thuần).
-- P9 Hardening & Pháp lý: `scripts/check-rls-audit.mjs` (44/44 bảng `public` bật RLS, chặn `anon`, policy cho `authenticated`); `rls_idor_hardening.sql` (24 PASS) + `security-hardening.test.ts`; `0010_p9_hardening_legal.sql` (`retention_*` trong `legal_params`, `data_retention_runs` + `run_data_retention_job()`, `offboard_employee()` khóa profile + thu hồi `devices` + xóa phiên + `audit_log`, trigger rate-limit `attendance_punches` ≤10/phút); UI `/privacy` & `/admin/privacy`; `docs/INCIDENT.md` (72h theo Luật 91/2025/QH15 & NĐ 356/2025/NĐ-CP); `docs/SECURITY_REPORT.md`; gitleaks (0 leaks), trivy fs (0 HIGH/CRITICAL), semgrep (0 findings), npm audit (0 vuln).
+- CI fail-closed cho `test:db`, `check:rls`, `gitleaks`; `.github/workflows/ci.yml` chạy thêm `test:backup-restore`; `.github/workflows/security.yml` chạy Semgrep, Trivy, OWASP ZAP baseline (ghim SHA).
+- UI/PWA (P2–P8): `design-system/MASTER.md`, Tailwind v4 + shadcn/ui, lazy routes (`initial JS 181.8 KB`, `total 249.4 KB` gzip), Lighthouse CI mobile ≥ 90, PWA `prompt`, CSP chặt (`frame-ancestors 'none'`), cấm `dangerouslySetInnerHTML`.
+- P3–P9: `0004`–`0010` (Order/KDS/VietQR/MockInvoiceProvider, Chấm công GPS/device, Xếp lịch `btree_gist`, Kho FEFO/BQGQ, Lương tất định + PDF + AAL2, Báo cáo 9 MV + CSV/XLSX, Hardening 44/44 bảng RLS + `offboard_employee` + `docs/INCIDENT.md`).
+- P10 Deploy/Backup/Monitoring/UAT: `deploy/docker-compose.prod.yml` (Caddy + API + Supabase self-host + backup, `internal_net`, non-root, CPU/RAM limits, healthcheck), `deploy/Caddyfile`, `deploy/Dockerfile.api`, `deploy/SERVER_SETUP.md`, `deploy/backup/` (`pg_dump` + WAL + `age` + offsite `rclone` ≥ 30 ngày, **RPO ≤ 15 phút / RTO ≤ 30 phút**), `scripts/test-backup-restore.mjs` (PASS 44 bảng RLS + sentinel), `/health` + `/healthz` + `deploy/monitoring/` (Uptime Kuma, Netdata, Grafana, cảnh báo Telegram/email), `.github/workflows/deploy.yml` (ghim SHA, migration chỉ thêm chạy trước + auto-rollback), `tests/perf/order-load.js` (k6 50 VUs, `p95 < 500ms`), `docs/UAT.md` + `docs/HUONG_DAN_{admin,manager,staff}.md`.
 
 ## Bẫy / lưu ý đã gặp
 - `zod <4.6.6` có lỗ hổng high; dùng `zod ^4.6.7`, `zod/v4-mini` ở web.
-- Trong hàm `SECURITY DEFINER`, `current_user` là chủ hàm (`postgres`), KHÔNG phải caller — phải kiểm `current_setting('role', true)` kết hợp `auth.uid() is null` để phân biệt `service_role` với `authenticated`.
-- `auth.refresh_tokens.user_id` kiểu `text`, còn `auth.sessions.user_id` kiểu `uuid`; `audit_log.source` kiểu `text` (không phải enum).
-- Gitleaks gắn cờ giả SHA-256 hash trong `graphify-out/cache/stat-index.json` → đã allowlist trong `.gitleaks.toml`.
-- Vitest (`apps/web`): `testTimeout: 15000`; gộp lazy admin/privacy/payroll/reports vào chunk `feature-admin` để giữ tổng gzip <250 KB.
+- Trong `SECURITY DEFINER`, kiểm `current_setting('role', true)` kết hợp `auth.uid() is null` thay vì `current_user`.
+- `scripts/check-secrets.mjs` gắn cờ chuỗi `postgres://user:pass@host` kể cả dùng `${VAR}` trong `docker-compose.prod.yml` → tách thành `AUTH_DATABASE_URL` / `REST_DATABASE_URL` / `STORAGE_DATABASE_URL`.
+- Script k6 (`tests/perf/order-load.js`) cần khai báo `/* global __ENV, __VU, __ITER */` để qua ESLint `no-undef`.
+- Vitest (`apps/web`): `testTimeout: 15000`; `npm run check:lhci` cần chạy ngoài sandbox trên Windows để headless Chrome nối `127.0.0.1:4173`.
 
 ## Lệnh hay dùng
-- `npm run ci` · `npm run test:db` · `npm run check:rls` · `npm run check:lhci` · `docker compose -f docker-compose.dev.yml up -d --wait` · `python -m graphify update .`
+- `npm run ci` · `npm run test:db` · `npm run test:backup-restore` · `npm run check:rls` · `npm run check:lhci` · `docker compose -f docker-compose.dev.yml up -d --wait` · `python -m graphify update .`
 
 ## Backlog (ý tưởng ngoài phạm vi hiện tại)
 - [P8+] Cấu hình tài khoản ngân hàng VietQR thật theo chi nhánh và tích hợp adapter HĐĐT thật (VNPT/Viettel/MISA) vào `InvoiceProvider` sau khi chủ quán chốt.
 
 ## Vấn đề mở cần người dùng quyết
-- Kế toán/luật sư xác nhận toàn bộ `needs_verification = true` trong `legal_params` (lương tối thiểu vùng IV 2027, BHXH, thuế TNCN, OT, `retention_*`) và mẫu thông báo vi phạm NĐ 356/2025/NĐ-CP trước Go-Live.
-- Chốt nhà cung cấp HĐĐT (VNPT/Viettel/MISA), tài khoản VietQR thật theo chi nhánh, và ngưỡng duyệt kiểm kê 500.000đ.
-- Cung cấp VPS/domain/Cloudflare ở P10 để hoàn tất 5/9 mục hạ tầng trong `references/security.md` và gắn tag `p9-done`.
+- Cung cấp thông tin hạ tầng thay cho placeholder: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.
+- Kế toán/luật sư xác nhận toàn bộ `needs_verification = true` trong `legal_params` và mẫu thông báo vi phạm NĐ 356/2025/NĐ-CP trước Go-Live.
+- Chốt nhà cung cấp HĐĐT (VNPT/Viettel/MISA), tài khoản VietQR thật theo chi nhánh, ngưỡng duyệt kiểm kê 500.000đ, và thực hiện ký duyệt `docs/UAT.md` + 5/9 mục hạ tầng P9 trên VPS thật.

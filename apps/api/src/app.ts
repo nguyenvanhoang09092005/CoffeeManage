@@ -67,6 +67,7 @@ export interface BuildAppOptions {
   payrollRateLimitMax?: number;
   reportSummaryRateLimitMax?: number;
   reportExportRateLimitMax?: number;
+  healthCheck?: () => Promise<Record<string, 'ok' | 'error'>>;
 }
 
 export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): FastifyInstance {
@@ -193,11 +194,47 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
     });
   });
 
-  app.get('/health', async () => ({
-    status: 'ok',
-    env: config.appEnv,
-    serverTime: new Date().toISOString(),
-  }));
+  const healthHandler = async (_request: unknown, reply: { status: (code: number) => { send: (body: unknown) => unknown } }) => {
+    const basePayload = {
+      env: config.appEnv,
+      serverTime: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+    };
+
+    if (!options.healthCheck) {
+      return {
+        status: 'ok',
+        ...basePayload,
+        checks: { api: 'ok' },
+      };
+    }
+
+    try {
+      const checks = await options.healthCheck();
+      const hasError = Object.values(checks).some((value) => value !== 'ok');
+      if (hasError) {
+        return reply.status(503).send({
+          status: 'degraded',
+          ...basePayload,
+          checks,
+        });
+      }
+      return {
+        status: 'ok',
+        ...basePayload,
+        checks,
+      };
+    } catch {
+      return reply.status(503).send({
+        status: 'degraded',
+        ...basePayload,
+        checks: { database: 'error' },
+      });
+    }
+  };
+
+  app.get('/health', healthHandler);
+  app.get('/healthz', healthHandler);
 
   let authVerifier = options.authVerifier;
   let adminUserService = options.adminUserService;

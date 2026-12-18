@@ -52,6 +52,11 @@ jobs:
           SKIP_GITLEAKS: "1"
         run: npm run ci
 
+      - name: Verify backup & restore on temporary DB
+        env:
+          DATABASE_URL: postgresql://postgres:postgres_ci_test_only@127.0.0.1:54322/postgres
+        run: npm run test:backup-restore
+
   gitleaks:
     name: Secret Scan (Gitleaks)
     runs-on: ubuntu-latest

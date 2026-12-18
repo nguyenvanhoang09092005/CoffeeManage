@@ -1,0 +1,67 @@
+# Alert thresholds & notification channels (Netdata / Grafana / Uptime Kuma)
+# Channels: Telegram Bot + Email (SMTP). No PII in alert payloads.
+
+channels:
+  telegram:
+    enabled: true
+    bot_token_env: ALERT_TELEGRAM_BOT_TOKEN
+    chat_id_env: ALERT_TELEGRAM_CHAT_ID
+  email:
+    enabled: true
+    smtp_host_env: SMTP_HOST
+    recipient_env: ALERT_EMAIL_TO
+
+rules:
+  - id: high_cpu
+    metric: host.cpu.usage_percent
+    warning: 80
+    critical: 92
+    for: 5m
+    channels: [telegram, email]
+    summary: "CPU máy chủ vượt ngưỡng kéo dài (>80%/92%)"
+
+  - id: high_memory
+    metric: host.ram.usage_percent
+    warning: 80
+    critical: 90
+    for: 5m
+    channels: [telegram, email]
+    summary: "RAM máy chủ gần đầy (>80%/90%)"
+
+  - id: low_disk_space
+    metric: host.disk.usage_percent
+    warning: 75
+    critical: 88
+    for: 10m
+    channels: [telegram, email]
+    summary: "Dung lượng đĩa (PGDATA / WAL) sắp đầy (>75%/88%)"
+
+  - id: postgres_connections_high
+    metric: postgres.db.active_connections_percent
+    warning: 75
+    critical: 90
+    for: 3m
+    channels: [telegram, email]
+    summary: "Kết nối PostgreSQL vượt 75%/90% max_connections"
+
+  - id: postgres_down
+    metric: postgres.db.up
+    critical: 0
+    for: 1m
+    channels: [telegram, email]
+    summary: "PostgreSQL không phản hồi"
+
+  - id: api_healthcheck_failed
+    metric: http.healthz.status
+    critical: "!= 200"
+    for: 2m
+    channels: [telegram, email]
+    summary: "Endpoint /healthz không trả 200 OK"
+
+  - id: backup_missing
+    metric: backup.age_hours
+    warning: 26
+    critical: 36
+    for: 5m
+    channels: [telegram, email]
+    summary: "Bản sao lưu hằng ngày bị trễ hoặc thất bại"

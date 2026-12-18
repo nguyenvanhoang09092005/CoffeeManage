@@ -1,0 +1,8 @@
+# Example rclone configuration — store real file at /etc/cafe-erp/rclone.conf (chmod 600)
+[offsite]
+type = s3
+provider = Cloudflare
+access_key_id = REPLACE_WITH_R2_ACCESS_KEY
+secret_access_key = REPLACE_WITH_R2_SECRET_KEY
+endpoint = https://ACCOUNT_ID_PLACEHOLDER.r2.cloudflarestorage.com
+acl = private

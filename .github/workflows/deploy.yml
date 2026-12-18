@@ -1,0 +1,126 @@
+name: Deploy Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Release tag / SHA to deploy (defaults to current commit SHA)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-scan:
+    name: Build Web & API Image + Trivy Scan
+    runs-on: ubuntu-latest
+    outputs:
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies & build static web bundle
+        run: |
+          npm ci
+          npm --workspace @cafe-erp/web run build
+          tar -czf web-dist.tar.gz -C apps/web/dist .
+
+      - name: Compute image reference
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.image_tag || github.sha }}"
+          OWNER_LOWER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          IMAGE_REF="ghcr.io/${OWNER_LOWER}/coffee-manage-api:${TAG}"
+          echo "image_ref=${IMAGE_REF}" >> "$GITHUB_OUTPUT"
+
+      - name: Build API container image
+        run: docker build -f deploy/Dockerfile.api -t "${{ steps.meta.outputs.image_ref }}" .
+
+      - name: Scan API image with Trivy (HIGH/CRITICAL fail-closed)
+        uses: aquasecurity/trivy-action@b6643a29fcbd7f34b6997bc6f211d04176947c36 # 0.33.1
+        with:
+          image-ref: ${{ steps.meta.outputs.image_ref }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
+
+      - name: Push API image to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${{ steps.meta.outputs.image_ref }}"
+
+      - name: Upload web dist artifact for deploy job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-dist
+          path: web-dist.tar.gz
+          retention-days: 1
+
+  deploy:
+    name: Migrate & Deploy via Restricted SSH Key (Auto-Rollback)
+    runs-on: ubuntu-latest
+    needs: build-and-scan
+    environment: production
+    steps:
+      - name: Checkout deploy scripts & migrations
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Download web dist artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-dist
+
+      - name: Configure restricted SSH key & known hosts
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+
+      - name: Upload release bundle, run additive migrations first, deploy with healthcheck & rollback
+        env:
+          SERVER_HOST: ${{ secrets.DEPLOY_HOST }}
+          SERVER_PORT: ${{ secrets.DEPLOY_PORT }}
+          SERVER_USER: ${{ secrets.DEPLOY_USER }}
+          IMAGE_REF: ${{ needs.build-and-scan.outputs.image_ref }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          PORT="${SERVER_PORT:-2222}"
+          SSH_OPTS="-i $HOME/.ssh/deploy_key -p ${PORT} -o StrictHostKeyChecking=yes -o BatchMode=yes"
+
+          # Sync additive migrations, deploy scripts, compose & web bundle
+          scp -P "${PORT}" -i "$HOME/.ssh/deploy_key" -o StrictHostKeyChecking=yes \
+            web-dist.tar.gz deploy/docker-compose.prod.yml deploy/Caddyfile deploy/kong.yml \
+            deploy/migrate.sh deploy/deploy.sh \
+            "${SERVER_USER}@${SERVER_HOST}:/opt/cafe-erp/staging/"
+
+          scp -r -P "${PORT}" -i "$HOME/.ssh/deploy_key" -o StrictHostKeyChecking=yes \
+            supabase/migrations \
+            "${SERVER_USER}@${SERVER_HOST}:/opt/cafe-erp/staging/"
+
+          # Execute additive migrations first, then pull/up, verify /healthz, rollback on failure
+          ssh ${SSH_OPTS} "${SERVER_USER}@${SERVER_HOST}" \
+            "echo '${GHCR_TOKEN}' | docker login ghcr.io -u '${GHCR_USER}' --password-stdin && \
+             chmod +x /opt/cafe-erp/staging/migrate.sh /opt/cafe-erp/staging/deploy.sh && \
+             /opt/cafe-erp/staging/migrate.sh /opt/cafe-erp/staging/migrations && \
+             /opt/cafe-erp/staging/deploy.sh '${IMAGE_REF}'"
