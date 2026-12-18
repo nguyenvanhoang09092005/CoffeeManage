@@ -9,6 +9,7 @@ import {
   parseExpectedPassCount,
   resolveMissingRunnerBehavior,
 } from './db-test-utils.mjs';
+import { runInventoryConcurrencyTest } from './test-inventory-concurrency.mjs';
 
 const ROOT = process.cwd();
 const databaseUrl = process.env.DATABASE_URL?.trim();
@@ -39,6 +40,10 @@ function createRunner() {
     const testUrl = buildTestDatabaseUrl(databaseUrl, testDbName);
     return {
       mode: 'psql',
+      getSpawnSpec(target, extraArgs = []) {
+        const url = target === 'maintenance' ? databaseUrl : testUrl;
+        return { cmd: 'psql', args: [url, ...extraArgs] };
+      },
       runSql(target, sql, extraArgs = []) {
         const url = target === 'maintenance' ? databaseUrl : testUrl;
         const res = spawnSync('psql', [url, ...extraArgs], {
@@ -57,6 +62,13 @@ function createRunner() {
   if (isDockerContainerRunning(dockerContainer)) {
     return {
       mode: `docker:${dockerContainer}`,
+      getSpawnSpec(target, extraArgs = []) {
+        const db = target === 'maintenance' ? 'postgres' : testDbName;
+        return {
+          cmd: 'docker',
+          args: ['exec', '-i', dockerContainer, 'psql', '-U', dockerPgUser, '-d', db, ...extraArgs],
+        };
+      },
       runSql(target, sql, extraArgs = []) {
         const db = target === 'maintenance' ? 'postgres' : testDbName;
         const res = spawnSync(
@@ -201,6 +213,21 @@ try {
       console.log(
         `[test:db] ${file}: ${evaluation.passCount}/${evaluation.expectedPassCount} PASS, 0 FAIL, 0 ERROR`,
       );
+    }
+  }
+
+  if (exitCode === 0 && !process.env.DB_TESTS_DIR) {
+    if (!prepareFreshDb(migrationFiles)) {
+      exitCode = 1;
+    } else {
+      console.log('[test:db] Running concurrent order-paid stock deduction test (2 sessions)...');
+      const concResult = await runInventoryConcurrencyTest(runner);
+      if (!concResult.passed) {
+        exitCode = 1;
+        console.error(`[test:db] FAILED concurrency test: ${concResult.message}`);
+      } else {
+        console.log(`[test:db] ${concResult.message}`);
+      }
     }
   }
 } finally {
