@@ -75,6 +75,9 @@ const RawApiEnvSchema = z.object({
   TRUST_PROXY: z.string().optional(),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+  CLOUDINARY_CLOUD_NAME: z.string().trim().min(1).max(120).optional(),
+  CLOUDINARY_API_KEY: z.string().trim().min(1).max(120).optional(),
+  CLOUDINARY_API_SECRET: z.string().trim().min(1).max(200).optional(),
 });
 
 export interface ApiEnv {
@@ -85,6 +88,9 @@ export interface ApiEnv {
   trustProxy: false | string[];
   supabaseUrl?: string;
   supabaseServiceRoleKey?: string;
+  cloudinaryCloudName?: string;
+  cloudinaryApiKey?: string;
+  cloudinaryApiSecret?: string;
 }
 
 export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
@@ -137,6 +143,15 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
     ...(parsed.SUPABASE_URL ? { supabaseUrl: parsed.SUPABASE_URL } : {}),
     ...(parsed.SUPABASE_SERVICE_ROLE_KEY
       ? { supabaseServiceRoleKey: parsed.SUPABASE_SERVICE_ROLE_KEY }
+      : {}),
+    ...(parsed.CLOUDINARY_CLOUD_NAME
+      ? { cloudinaryCloudName: parsed.CLOUDINARY_CLOUD_NAME }
+      : {}),
+    ...(parsed.CLOUDINARY_API_KEY
+      ? { cloudinaryApiKey: parsed.CLOUDINARY_API_KEY }
+      : {}),
+    ...(parsed.CLOUDINARY_API_SECRET
+      ? { cloudinaryApiSecret: parsed.CLOUDINARY_API_SECRET }
       : {}),
   };
 }

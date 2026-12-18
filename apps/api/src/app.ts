@@ -4,6 +4,8 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiEnv } from './config/env.js';
 import { registerAdminUserRoutes } from './routes/admin-users.js';
+import { registerMediaRoutes } from './routes/media.js';
+import type { CloudinaryConfig } from './services/cloudinary.js';
 import {
   createSupabaseAdminClients,
   UpstreamAuthError,
@@ -25,6 +27,7 @@ export const LOG_REDACT_PATHS: string[] = [
   '*.bank_account',
   '*.serviceRoleKey',
   '*.apiSecret',
+  '*.cloudinaryApiSecret',
   '*.phone',
   '*.email',
   '*.full_name',
@@ -43,6 +46,7 @@ export interface BuildAppOptions {
   authVerifier?: AuthVerifier;
   adminUserService?: AdminUserService;
   adminRateLimitMax?: number;
+  mediaRateLimitMax?: number;
 }
 
 export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): FastifyInstance {
@@ -185,6 +189,28 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
         authVerifier: verifiedAuth,
         adminUserService: verifiedService,
         rateLimitMax: options.adminRateLimitMax ?? 10,
+      });
+    });
+  }
+
+  if (authVerifier) {
+    const verifiedAuth = authVerifier;
+    const cloudinaryConfig: CloudinaryConfig | null =
+      config.cloudinaryCloudName &&
+      config.cloudinaryApiKey &&
+      config.cloudinaryApiSecret
+        ? {
+            cloudName: config.cloudinaryCloudName,
+            apiKey: config.cloudinaryApiKey,
+            apiSecret: config.cloudinaryApiSecret,
+          }
+        : null;
+
+    app.register(async (scopedApp) => {
+      registerMediaRoutes(scopedApp, {
+        authVerifier: verifiedAuth,
+        cloudinaryConfig,
+        rateLimitMax: options.mediaRateLimitMax ?? 20,
       });
     });
   }
