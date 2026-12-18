@@ -1,0 +1,58 @@
+# Cấu hình Supabase cục bộ & chuẩn Auth/MFA (P1)
+# Tham chiếu: .agent/skills/cafe-erp-builder/references/security.md §B
+
+project_id = "coffee-manage"
+
+[api]
+enabled = true
+port = 54321
+# KHÔNG bao giờ expose schema nội bộ `app` qua PostgREST
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 100
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://127.0.0.1:5173"]
+# JWT ngắn hạn (15 phút)
+jwt_expiry = 900
+# Bật xoay vòng refresh token + phát hiện tái sử dụng
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+# Tắt hoàn toàn đăng ký công khai và đăng nhập ẩn danh (chỉ admin tạo tài khoản qua apps/api)
+enable_signup = false
+enable_anonymous_sign_ins = false
+enable_manual_linking = false
+# Chính sách mật khẩu chặt (>= 12 ký tự, đủ chữ hoa/thường/số/ký tự đặc biệt)
+minimum_password_length = 12
+password_requirements = "lower_upper_letters_digits_symbols"
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = true
+secure_password_change = true
+max_frequency = "1m0s"
+
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.mfa.phone]
+enroll_enabled = false
+verify_enabled = false
+
+[auth.rate_limit]
+anonymous_users = 0
+token_refresh = 30
+sign_in_sign_ups = 10
+token_verifications = 10
+email_sent = 5

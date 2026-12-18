@@ -2,7 +2,7 @@
 
 ## Trạng thái
 - Phase hiện tại: P2
-- **Task kế tiếp (đúng 1 việc):** Sinh design system (`design-system/MASTER.md`), dựng khung app + PWA + đăng nhập 3 vai trò (kèm xác thực JWT/MFA phía API)
+- **Task kế tiếp (đúng 1 việc):** Sinh design system (`design-system/MASTER.md`), dựng khung app + PWA + đăng nhập 3 vai trò
 - Cập nhật lần cuối: 2026-12-18
 - Dở dang (nếu có): —
 
@@ -22,14 +22,15 @@
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự)
 - Số tiền: int VND. Giờ: UTC lưu, hiển thị Asia/Ho_Chi_Minh.
-- Tham số luật (lương tối thiểu, BHXH, thuế…) nằm ở bảng `legal_params`, không hard-code.
+- Tham số luật nằm ở bảng `legal_params`, không hard-code; số chưa xác minh đặt `needs_verification = true`, giá trị rỗng.
 - Monorepo: npm workspaces (`apps/web`, `apps/api`), Vitest, ESLint flat config, Zod v4 (`^4.6.7`), GitHub Actions ghim SHA.
-- DB test runner (`scripts/run-db-tests.mjs`): chạy trên DB cô lập `coffee_manage_test` (hỗ trợ cả `psql` gốc lẫn `docker exec` vào `coffee-manage-postgres-dev`); fail nếu có dòng `FAIL`, `ERROR:`, exit ≠ 0, hoặc 0 dòng `PASS`.
+- Auth (`supabase/config.toml`): tắt signup công khai, mật khẩu ≥12, JWT 900s, refresh token rotation, MFA TOTP.
+- Admin API (`/admin/users`): `service_role` chỉ ở `apps/api`, bắt buộc role `admin` + `aal2`, rate-limit chặt, ghi `audit_log`.
 
 ## Bẫy / lưu ý đã gặp
-- `zod <4.6.6` có lỗ hổng high (`GHSA-mrhx-c7xc-m3w5`); dùng `zod ^4.6.7` để `npm audit --omit=dev --audit-level=high` xanh.
-- Auth stub trên Postgres thuần phải `grant usage on schema auth` và `grant execute on function auth.uid()` cho `anon, authenticated`, nếu không role `authenticated` sẽ bị lỗi quyền khi RLS gọi `auth.uid()`.
-- Máy dev Windows không cài `psql` CLI nhưng chạy Docker (`coffee-manage-postgres-dev`); `run-db-tests.mjs` tự fallback sang `docker exec -i`.
+- `zod <4.6.6` có lỗ hổng high (`GHSA-mrhx-c7xc-m3w5`); dùng `zod ^4.6.7`. Trong Zod v4 dùng `z.guid()` cho UUID tương thích Postgres/seed.
+- Auth stub trên Postgres thuần phải `grant usage on schema auth` và `grant execute` cho `auth.uid()`/`auth.jwt()`.
+- Fastify v5: route dùng `config.rateLimit` phải đăng ký trong plugin con (`app.register`) sau `@fastify/rate-limit`, và `errorResponseBuilder` phải giữ `statusCode: context.statusCode`.
 
 ## Lệnh hay dùng
 - `npm run ci` · `docker compose -f docker-compose.dev.yml up -d --wait` · `npm run test:db` · `graphify update .`
@@ -38,4 +39,4 @@
 - —
 
 ## Vấn đề mở cần người dùng quyết
-- —
+- Kế toán xác nhận các tham số `needs_verification = true` trong `legal_params` (lương tối thiểu vùng IV 2027, BHXH, thuế TNCN, OT, thời hạn lưu trữ) trước P7.

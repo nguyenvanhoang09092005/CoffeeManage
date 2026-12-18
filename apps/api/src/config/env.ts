@@ -15,6 +15,8 @@ const RawApiEnvSchema = z.object({
   API_HOST: z.string().min(1).default('127.0.0.1'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   ALLOWED_ORIGINS: z.string().default('http://localhost:5173'),
+  SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
 });
 
 export interface ApiEnv {
@@ -22,6 +24,8 @@ export interface ApiEnv {
   host: string;
   port: number;
   allowedOrigins: string[];
+  supabaseUrl?: string;
+  supabaseServiceRoleKey?: string;
 }
 
 export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
@@ -42,5 +46,9 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
     host: parsed.API_HOST,
     port: parsed.API_PORT,
     allowedOrigins,
+    ...(parsed.SUPABASE_URL ? { supabaseUrl: parsed.SUPABASE_URL } : {}),
+    ...(parsed.SUPABASE_SERVICE_ROLE_KEY
+      ? { supabaseServiceRoleKey: parsed.SUPABASE_SERVICE_ROLE_KEY }
+      : {}),
   };
 }

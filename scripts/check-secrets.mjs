@@ -15,13 +15,13 @@ const IGNORE_DIRS = new Set([
 
 const IGNORE_FILES = new Set([
   'package-lock.json',
-  '.env.example',
 ]);
 
 const FORBIDDEN_WEB_PATTERNS = [
-  'SUPABASE_SERVICE_ROLE_KEY',
-  'CLOUDINARY_API_SECRET',
-  'DATABASE_URL',
+  /service_role/i,
+  /SUPABASE_SERVICE_ROLE_KEY/i,
+  /CLOUDINARY_API_SECRET/i,
+  /DATABASE_URL/i,
 ];
 
 const SECRET_PATTERNS = [
@@ -30,6 +30,8 @@ const SECRET_PATTERNS = [
   { name: 'GitHub Fine-Grained PAT', regex: /\bgithub_pat_[A-Za-z0-9_]{22,}\b/ },
   { name: 'Stripe Live Key', regex: /\bsk_live_[A-Za-z0-9]{20,}\b/ },
   { name: 'AWS Access Key', regex: /\bAKIA[0-9A-Z]{16}\b/ },
+  { name: 'Supabase Secret Key', regex: /\bsb_secret_[A-Za-z0-9_-]{16,}\b/ },
+  { name: 'Supabase Publishable Key', regex: /\bsb_publishable_[A-Za-z0-9_-]{16,}\b/ },
   { name: 'Hardcoded JWT', regex: /\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/ },
 ];
 
@@ -86,10 +88,10 @@ for (const fullPath of walk(ROOT)) {
     }
   }
 
-  if (rel.startsWith('apps/web/src/') && !rel.includes('.test.')) {
+  if (rel.startsWith('apps/web/') && !rel.includes('.test.')) {
     for (const forbidden of FORBIDDEN_WEB_PATTERNS) {
-      if (content.includes(forbidden)) {
-        errors.push(`Server-only secret reference (${forbidden}) found in web source: ${rel}`);
+      if (forbidden.test(content)) {
+        errors.push(`Server-only secret reference (${forbidden}) found in web file: ${rel}`);
       }
     }
   }

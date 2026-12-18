@@ -4,10 +4,11 @@ import { gzipSync } from 'node:zlib';
 
 const ASSETS_DIR = join(process.cwd(), 'apps', 'web', 'dist', 'assets');
 const MAX_TOTAL_GZIP_BYTES = 250 * 1024;
-const FORBIDDEN_STRINGS = [
-  'SUPABASE_SERVICE_ROLE_KEY',
-  'CLOUDINARY_API_SECRET',
-  'DATABASE_URL',
+const FORBIDDEN_PATTERNS = [
+  /service_role/i,
+  /SUPABASE_SERVICE_ROLE_KEY/i,
+  /CLOUDINARY_API_SECRET/i,
+  /DATABASE_URL/i,
 ];
 
 let files;
@@ -34,8 +35,8 @@ for (const file of bundleFiles) {
   console.log(`[check:bundle] ${file}: ${(buf.length / 1024).toFixed(1)} KB raw / ${(gzipSize / 1024).toFixed(1)} KB gzip`);
 
   const text = buf.toString('utf8');
-  for (const forbidden of FORBIDDEN_STRINGS) {
-    if (text.includes(forbidden)) {
+  for (const forbidden of FORBIDDEN_PATTERNS) {
+    if (forbidden.test(text)) {
       errors.push(`Forbidden server identifier (${forbidden}) found in built asset ${file}`);
     }
   }
