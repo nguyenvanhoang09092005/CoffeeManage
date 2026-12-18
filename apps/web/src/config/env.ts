@@ -1,16 +1,16 @@
-import { z } from 'zod';
+import * as z from 'zod/v4-mini';
 
 const AppEnvSchema = z.enum(['development', 'staging', 'production']);
 
 const WebEnvSchema = z.object({
-  VITE_APP_ENV: AppEnvSchema.default('development'),
-  VITE_SUPABASE_URL: z.string().url().default('http://127.0.0.1:54321'),
-  VITE_SUPABASE_ANON_KEY: z.string().default(''),
-  VITE_API_URL: z.string().url().default('http://127.0.0.1:3001'),
-  VITE_ATTENDANCE_SELFIE_ENABLED: z
-    .enum(['true', 'false'])
-    .optional()
-    .default('false'),
+  VITE_APP_ENV: z._default(AppEnvSchema, 'development'),
+  VITE_SUPABASE_URL: z._default(z.url(), 'http://127.0.0.1:54321'),
+  VITE_SUPABASE_ANON_KEY: z._default(z.string(), ''),
+  VITE_API_URL: z._default(z.url(), 'http://127.0.0.1:3001'),
+  VITE_ATTENDANCE_SELFIE_ENABLED: z._default(
+    z.optional(z.enum(['true', 'false'])),
+    'false',
+  ),
 });
 
 export interface WebEnv {

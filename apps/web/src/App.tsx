@@ -7,6 +7,8 @@ import { AttendanceProvider } from './features/attendance/attendance-context';
 import type { AttendanceClient } from './features/attendance/types';
 import { SchedulingProvider } from './features/scheduling/scheduling-context';
 import type { SchedulingClient } from './features/scheduling/types';
+import { InventoryProvider } from './features/inventory/inventory-context';
+import type { InventoryClient } from './features/inventory/types';
 import type { InvoiceProvider } from './features/operations/invoice-provider';
 import type { OfflineStore } from './features/operations/offline-store';
 import { OperationsProvider } from './features/operations/operations-context';
@@ -26,6 +28,7 @@ const StaffAttendancePage = lazy(() => import('./pages/StaffAttendancePage'));
 const ManagerAttendancePage = lazy(() => import('./pages/ManagerAttendancePage'));
 const StaffShiftsPage = lazy(() => import('./pages/StaffShiftsPage'));
 const ManagerSchedulePage = lazy(() => import('./pages/ManagerSchedulePage'));
+const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 
 function RouteLoadingFallback() {
   return (
@@ -55,6 +58,7 @@ export interface AppShellRouterProps {
   operationsClient?: OperationsClient;
   attendanceClient?: AttendanceClient;
   schedulingClient?: SchedulingClient;
+  inventoryClient?: InventoryClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -66,6 +70,7 @@ export function AppShellRouter({
   operationsClient,
   attendanceClient,
   schedulingClient,
+  inventoryClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -84,6 +89,7 @@ export function AppShellRouter({
             <Route path="/staff/cashier" element={<CashierPage />} />
             <Route path="/staff/shifts" element={<StaffShiftsPage />} />
             <Route path="/staff/attendance" element={<StaffAttendancePage />} />
+            <Route path="/staff/inventory" element={<InventoryPage />} />
             <Route
               path="/staff/payslips"
               element={
@@ -113,16 +119,7 @@ export function AppShellRouter({
               }
             />
             <Route path="/manager/schedule" element={<ManagerSchedulePage />} />
-            <Route
-              path="/manager/inventory"
-              element={
-                <ModulePlaceholderPage
-                  title="Kho nguyên liệu"
-                  phase="P6"
-                  summary="Nhập/xuất kho, công thức định lượng và kiểm kê sẽ triển khai ở P6."
-                />
-              }
-            />
+            <Route path="/manager/inventory" element={<InventoryPage />} />
             <Route
               path="/manager/reports"
               element={
@@ -197,7 +194,9 @@ export function AppShellRouter({
           client={attendanceClient}
           selfieFlagEnabled={attendanceSelfieEnabled}
         >
-          <SchedulingProvider client={schedulingClient}>{routes}</SchedulingProvider>
+          <SchedulingProvider client={schedulingClient}>
+            <InventoryProvider client={inventoryClient}>{routes}</InventoryProvider>
+          </SchedulingProvider>
         </AttendanceProvider>
       </OperationsProvider>
     </AuthProvider>
@@ -210,6 +209,7 @@ export interface AppProps {
   operationsClient?: OperationsClient;
   attendanceClient?: AttendanceClient;
   schedulingClient?: SchedulingClient;
+  inventoryClient?: InventoryClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -221,6 +221,7 @@ export function App({
   operationsClient,
   attendanceClient,
   schedulingClient,
+  inventoryClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -233,6 +234,7 @@ export function App({
         operationsClient={operationsClient}
         attendanceClient={attendanceClient}
         schedulingClient={schedulingClient}
+        inventoryClient={inventoryClient}
         attendanceSelfieEnabled={attendanceSelfieEnabled}
         offlineStore={offlineStore}
         invoiceProvider={invoiceProvider}

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/v4-mini';
 import type { WorkingTimeLegalParam } from './schedule-rules';
 
 export type ShiftStatus = 'draft' | 'published' | 'cancelled';
@@ -161,54 +161,64 @@ const hmPattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const shiftTemplateSchema = z
   .object({
-    name: z.string().trim().min(1, 'Nhập tên mẫu ca').max(100),
-    startTime: z.string().regex(hmPattern, 'Giờ bắt đầu không hợp lệ'),
-    endTime: z.string().regex(hmPattern, 'Giờ kết thúc không hợp lệ'),
-    roleLabel: z.string().trim().max(60).optional(),
+    name: z.string().check(z.trim(), z.minLength(1, 'Nhập tên mẫu ca'), z.maxLength(100)),
+    startTime: z.string().check(z.regex(hmPattern, 'Giờ bắt đầu không hợp lệ')),
+    endTime: z.string().check(z.regex(hmPattern, 'Giờ kết thúc không hợp lệ')),
+    roleLabel: z.optional(z.string().check(z.trim(), z.maxLength(60))),
   })
-  .refine((v) => v.startTime !== v.endTime, {
-    message: 'Giờ kết thúc phải khác giờ bắt đầu',
-    path: ['endTime'],
-  });
+  .check(
+    z.refine((v) => v.startTime !== v.endTime, {
+      error: 'Giờ kết thúc phải khác giờ bắt đầu',
+      path: ['endTime'],
+    }),
+  );
 
 export const shiftSaveFormSchema = z.object({
-  userId: z.string().min(1, 'Chọn nhân viên'),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ'),
-  startTime: z.string().regex(hmPattern, 'Giờ bắt đầu không hợp lệ'),
-  endTime: z.string().regex(hmPattern, 'Giờ kết thúc không hợp lệ'),
-  roleLabel: z.string().trim().max(60).optional(),
-  note: z.string().trim().max(500).optional(),
-  changeReason: z.string().trim().max(500).optional(),
+  userId: z.string().check(z.minLength(1, 'Chọn nhân viên')),
+  date: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày không hợp lệ')),
+  startTime: z.string().check(z.regex(hmPattern, 'Giờ bắt đầu không hợp lệ')),
+  endTime: z.string().check(z.regex(hmPattern, 'Giờ kết thúc không hợp lệ')),
+  roleLabel: z.optional(z.string().check(z.trim(), z.maxLength(60))),
+  note: z.optional(z.string().check(z.trim(), z.maxLength(500))),
+  changeReason: z.optional(z.string().check(z.trim(), z.maxLength(500))),
 });
 
 export const leaveRequestFormSchema = z
   .object({
     kind: z.enum(['annual', 'sick', 'unpaid', 'other']),
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày bắt đầu'),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày kết thúc'),
-    reason: z.string().trim().min(3, 'Lý do tối thiểu 3 ký tự').max(500),
+    startDate: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày bắt đầu')),
+    endDate: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/, 'Chọn ngày kết thúc')),
+    reason: z
+      .string()
+      .check(z.trim(), z.minLength(3, 'Lý do tối thiểu 3 ký tự'), z.maxLength(500)),
   })
-  .refine((v) => v.endDate >= v.startDate, {
-    message: 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu',
-    path: ['endDate'],
-  });
+  .check(
+    z.refine((v) => v.endDate >= v.startDate, {
+      error: 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu',
+      path: ['endDate'],
+    }),
+  );
 
 export const shiftSwapFormSchema = z.object({
-  requesterShiftId: z.string().min(1, 'Chọn ca muốn đổi'),
-  targetUserId: z.string().min(1, 'Chọn đồng nghiệp'),
-  targetShiftId: z.string().optional(),
-  reason: z.string().trim().min(3, 'Lý do tối thiểu 3 ký tự').max(500),
+  requesterShiftId: z.string().check(z.minLength(1, 'Chọn ca muốn đổi')),
+  targetUserId: z.string().check(z.minLength(1, 'Chọn đồng nghiệp')),
+  targetShiftId: z.optional(z.string()),
+  reason: z
+    .string()
+    .check(z.trim(), z.minLength(3, 'Lý do tối thiểu 3 ký tự'), z.maxLength(500)),
 });
 
 export const availabilityFormSchema = z
   .object({
-    weekday: z.number().int().min(1).max(7),
-    startTime: z.string().regex(hmPattern, 'Giờ bắt đầu không hợp lệ'),
-    endTime: z.string().regex(hmPattern, 'Giờ kết thúc không hợp lệ'),
+    weekday: z.number().check(z.int(), z.gte(1), z.lte(7)),
+    startTime: z.string().check(z.regex(hmPattern, 'Giờ bắt đầu không hợp lệ')),
+    endTime: z.string().check(z.regex(hmPattern, 'Giờ kết thúc không hợp lệ')),
     isAvailable: z.boolean(),
-    note: z.string().trim().max(300).optional(),
+    note: z.optional(z.string().check(z.trim(), z.maxLength(300))),
   })
-  .refine((v) => v.endTime > v.startTime, {
-    message: 'Giờ kết thúc phải sau giờ bắt đầu',
-    path: ['endTime'],
-  });
+  .check(
+    z.refine((v) => v.endTime > v.startTime, {
+      error: 'Giờ kết thúc phải sau giờ bắt đầu',
+      path: ['endTime'],
+    }),
+  );

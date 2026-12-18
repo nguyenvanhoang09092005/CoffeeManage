@@ -115,10 +115,18 @@ export default defineConfig(({ mode }) => {
               norm.includes('supabase-operations-client') ||
               norm.includes('supabase-attendance-client') ||
               norm.includes('supabase-scheduling-client') ||
+              norm.includes('supabase-inventory-client') ||
               norm.includes('/src/features/operations/offline-store') ||
               norm.includes('/src/features/operations/invoice-provider')
             ) {
               return 'app-core';
+            }
+            if (
+              norm.includes('/src/pages/InventoryPage') ||
+              norm.includes('/src/features/inventory/inventory-rules') ||
+              norm.includes('/src/features/inventory/types')
+            ) {
+              return 'feature-inventory';
             }
             if (
               norm.includes('/src/pages/ManagerSchedulePage') ||

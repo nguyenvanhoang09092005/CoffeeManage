@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, Plus, Power } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { z } from 'zod';
+import * as z from 'zod/v4-mini';
 import { useAuth } from '../auth/auth-context';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
@@ -18,18 +18,24 @@ import { useOperations } from '../features/operations/operations-context';
 import type { MenuItem } from '../features/operations/types';
 
 const CategoryFormSchema = z.object({
-  name: z.string().trim().min(1, 'Nhập tên nhóm món').max(80, 'Tối đa 80 ký tự'),
-  sortOrder: z.coerce.number().int().min(0).max(999).default(0),
+  name: z
+    .string()
+    .check(z.trim(), z.minLength(1, 'Nhập tên nhóm món'), z.maxLength(80, 'Tối đa 80 ký tự')),
+  sortOrder: z._default(z.coerce.number().check(z.int(), z.gte(0), z.lte(999)), 0),
 });
 
 const MenuItemFormSchema = z.object({
-  name: z.string().trim().min(1, 'Nhập tên món').max(120, 'Tối đa 120 ký tự'),
+  name: z
+    .string()
+    .check(z.trim(), z.minLength(1, 'Nhập tên món'), z.maxLength(120, 'Tối đa 120 ký tự')),
   priceVnd: z.coerce
     .number()
-    .int('Giá phải là số nguyên VND')
-    .min(0, 'Giá không được âm')
-    .max(50_000_000, 'Giá quá lớn'),
-  categoryId: z.string().nullable(),
+    .check(
+      z.int('Giá phải là số nguyên VND'),
+      z.gte(0, 'Giá không được âm'),
+      z.lte(50_000_000, 'Giá quá lớn'),
+    ),
+  categoryId: z.nullable(z.string()),
 });
 
 export default function MenuManagePage() {

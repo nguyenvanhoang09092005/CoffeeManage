@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CheckCircle2, Lock, Printer, QrCode, RotateCcw, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { z } from 'zod';
+import * as z from 'zod/v4-mini';
 import { useAuth } from '../auth/auth-context';
 import { PosNavTabs } from '../components/PosNavTabs';
 import { QrCodeSvg } from '../components/QrCodeSvg';
@@ -30,9 +30,11 @@ import { buildVietQrPayload } from '../features/operations/vietqr';
 
 const VndAmountSchema = z.coerce
   .number()
-  .int('Số tiền phải là số nguyên VND')
-  .min(0, 'Số tiền không được âm')
-  .max(500_000_000, 'Số tiền quá lớn');
+  .check(
+    z.int('Số tiền phải là số nguyên VND'),
+    z.gte(0, 'Số tiền không được âm'),
+    z.lte(500_000_000, 'Số tiền quá lớn'),
+  );
 
 // Default VietQR merchant config (can be overridden by env in future)
 const DEFAULT_VIETQR_BANK_BIN = '970415';

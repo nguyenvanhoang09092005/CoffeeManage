@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Minus, Plus, RefreshCw, Send, Trash2, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { z } from 'zod';
+import * as z from 'zod/v4-mini';
 import { useAuth } from '../auth/auth-context';
 import { PosNavTabs } from '../components/PosNavTabs';
 import { Alert, AlertDescription } from '../components/ui/alert';
@@ -35,17 +35,16 @@ const TABLE_PRESETS = [
 
 const OrderDraftSchema = z.object({
   clientKey: z.guid(),
-  tableLabel: z.string().trim().min(1).max(60),
+  tableLabel: z.string().check(z.trim(), z.minLength(1), z.maxLength(60)),
   items: z
     .array(
       z.object({
         menuItemId: z.guid(),
-        qty: z.number().int().min(1).max(99),
-        note: z.string().max(200).optional(),
+        qty: z.number().check(z.int(), z.gte(1), z.lte(99)),
+        note: z.optional(z.string().check(z.maxLength(200))),
       }),
     )
-    .min(1, 'Chọn ít nhất 1 món')
-    .max(50),
+    .check(z.minLength(1, 'Chọn ít nhất 1 món'), z.maxLength(50)),
 });
 
 function createClientKey(): string {

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/v4-mini';
 import type { PunchKind } from './attendance-calc';
 
 export type DeviceStatus = 'pending' | 'active' | 'revoked' | 'rejected';
@@ -18,33 +18,37 @@ export const MAX_SELFIE_BYTES = 2 * 1024 * 1024;
 export const ALLOWED_SELFIE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export const RegisterDeviceSchema = z.object({
-  deviceId: z.string().trim().min(4).max(128),
-  deviceLabel: z.string().trim().max(120).optional(),
+  deviceId: z.string().check(z.trim(), z.minLength(4), z.maxLength(128)),
+  deviceLabel: z.optional(z.string().check(z.trim(), z.maxLength(120))),
 });
 
 export const PunchInputSchema = z.object({
   kind: z.enum(['in', 'out']),
-  lat: z.number().finite().min(-90).max(90),
-  lng: z.number().finite().min(-180).max(180),
-  deviceId: z.string().trim().min(4).max(128),
-  photoPath: z.string().trim().max(500).nullable().optional(),
+  lat: z.number().check(z.gte(-90), z.lte(90)),
+  lng: z.number().check(z.gte(-180), z.lte(180)),
+  deviceId: z.string().check(z.trim(), z.minLength(4), z.maxLength(128)),
+  photoPath: z.optional(z.nullable(z.string().check(z.trim(), z.maxLength(500)))),
 });
 
 export const CorrectionRequestSchema = z
   .object({
-    workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày công không hợp lệ'),
-    newFirstInAt: z.string().datetime({ offset: true }),
-    newLastOutAt: z.string().datetime({ offset: true }),
-    reason: z.string().trim().min(3, 'Lý do cần ít nhất 3 ký tự').max(500),
-    punchId: z.guid().nullable().optional(),
+    workDate: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày công không hợp lệ')),
+    newFirstInAt: z.iso.datetime({ offset: true }),
+    newLastOutAt: z.iso.datetime({ offset: true }),
+    reason: z
+      .string()
+      .check(z.trim(), z.minLength(3, 'Lý do cần ít nhất 3 ký tự'), z.maxLength(500)),
+    punchId: z.optional(z.nullable(z.guid())),
   })
-  .refine((val) => Date.parse(val.newLastOutAt) > Date.parse(val.newFirstInAt), {
-    message: 'Giờ ra ca phải sau giờ vào ca',
-    path: ['newLastOutAt'],
-  });
+  .check(
+    z.refine((val) => Date.parse(val.newLastOutAt) > Date.parse(val.newFirstInAt), {
+      error: 'Giờ ra ca phải sau giờ vào ca',
+      path: ['newLastOutAt'],
+    }),
+  );
 
 export const ReviewNoteSchema = z.object({
-  note: z.string().trim().max(500).optional(),
+  note: z.optional(z.string().check(z.trim(), z.maxLength(500))),
 });
 
 export interface BranchAttendanceConfig {
