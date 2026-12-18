@@ -7,6 +7,7 @@ import {
 } from './auth/supabase-auth-client';
 import { PwaRegistration } from './components/PwaRegistration';
 import { parseWebEnv } from './config/env';
+import { createSupabaseAttendanceClient } from './features/attendance/supabase-attendance-client';
 import { createSupabaseOperationsClient } from './features/operations/supabase-operations-client';
 import './styles/globals.css';
 
@@ -14,6 +15,7 @@ const env = parseWebEnv(import.meta.env);
 const supabase = createSharedSupabaseClient(env.supabaseUrl, env.supabaseAnonKey);
 const authClient = createAuthClientFromSupabase(supabase);
 const operationsClient = createSupabaseOperationsClient(supabase, env.apiUrl);
+const attendanceClient = createSupabaseAttendanceClient(supabase);
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -22,7 +24,13 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App appEnv={env.appEnv} authClient={authClient} operationsClient={operationsClient} />
+    <App
+      appEnv={env.appEnv}
+      authClient={authClient}
+      operationsClient={operationsClient}
+      attendanceClient={attendanceClient}
+      attendanceSelfieEnabled={env.attendanceSelfieEnabled}
+    />
     <PwaRegistration />
   </StrictMode>,
 );

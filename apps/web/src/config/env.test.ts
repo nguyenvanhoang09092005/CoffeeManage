@@ -9,7 +9,17 @@ describe('parseWebEnv', () => {
       supabaseUrl: 'http://127.0.0.1:54321',
       supabaseAnonKey: '',
       apiUrl: 'http://127.0.0.1:3001',
+      attendanceSelfieEnabled: false,
     });
+  });
+
+  it('enables attendance selfie only when VITE_ATTENDANCE_SELFIE_ENABLED is explicitly true', () => {
+    expect(
+      parseWebEnv({ VITE_ATTENDANCE_SELFIE_ENABLED: 'true' }).attendanceSelfieEnabled,
+    ).toBe(true);
+    expect(
+      parseWebEnv({ VITE_ATTENDANCE_SELFIE_ENABLED: 'false' }).attendanceSelfieEnabled,
+    ).toBe(false);
   });
 
   it('rejects invalid URLs', () => {
@@ -32,6 +42,7 @@ describe('parseWebEnv', () => {
       supabaseUrl: 'https://supabase.example.com',
       supabaseAnonKey: 'public-anon-key',
       apiUrl: 'https://api.example.com',
+      attendanceSelfieEnabled: false,
     });
     expect(JSON.stringify(env)).not.toContain('top-secret');
   });

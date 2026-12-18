@@ -57,6 +57,7 @@ export function getSidebarNavForRole(role: AppRole): NavItem[] {
   if (role === 'admin') {
     return [
       ...ADMIN_NAV,
+      { to: '/manager/attendance', label: 'Chấm công', icon: Clock },
       { to: '/manager/menu', label: 'Thực đơn', icon: UtensilsCrossed },
       { to: '/manager/schedule', label: 'Lịch & Ca', icon: CalendarDays },
       { to: '/manager/inventory', label: 'Kho', icon: Boxes },
@@ -68,6 +69,7 @@ export function getSidebarNavForRole(role: AppRole): NavItem[] {
   if (role === 'manager') {
     return [
       ...MANAGER_NAV,
+      { to: '/manager/attendance', label: 'Chấm công', icon: Clock },
       { to: '/manager/menu', label: 'Thực đơn', icon: UtensilsCrossed },
       { to: '/staff/order', label: 'Order', icon: Coffee },
       { to: '/staff/kds', label: 'Pha chế (KDS)', icon: Flame },

@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from './auth/auth-context';
 import { getHomePathForRole } from './auth/role-home';
 import type { AuthClient } from './auth/types';
+import { AttendanceProvider } from './features/attendance/attendance-context';
+import type { AttendanceClient } from './features/attendance/types';
 import type { InvoiceProvider } from './features/operations/invoice-provider';
 import type { OfflineStore } from './features/operations/offline-store';
 import { OperationsProvider } from './features/operations/operations-context';
@@ -18,6 +20,8 @@ const OrderPage = lazy(() => import('./pages/OrderPage'));
 const KdsPage = lazy(() => import('./pages/KdsPage'));
 const CashierPage = lazy(() => import('./pages/CashierPage'));
 const MenuManagePage = lazy(() => import('./pages/MenuManagePage'));
+const StaffAttendancePage = lazy(() => import('./pages/StaffAttendancePage'));
+const ManagerAttendancePage = lazy(() => import('./pages/ManagerAttendancePage'));
 
 function RouteLoadingFallback() {
   return (
@@ -45,6 +49,8 @@ export interface AppShellRouterProps {
   appEnv: string;
   authClient: AuthClient;
   operationsClient?: OperationsClient;
+  attendanceClient?: AttendanceClient;
+  attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
 }
@@ -53,6 +59,8 @@ export function AppShellRouter({
   appEnv,
   authClient,
   operationsClient,
+  attendanceClient,
+  attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
 }: AppShellRouterProps) {
@@ -78,16 +86,7 @@ export function AppShellRouter({
                 />
               }
             />
-            <Route
-              path="/staff/attendance"
-              element={
-                <ModulePlaceholderPage
-                  title="Chấm công"
-                  phase="P4"
-                  summary="Chấm công giờ máy chủ kèm xác thực vị trí/thiết bị sẽ triển khai ở P4."
-                />
-              }
-            />
+            <Route path="/staff/attendance" element={<StaffAttendancePage />} />
             <Route
               path="/staff/payslips"
               element={
@@ -105,6 +104,7 @@ export function AppShellRouter({
         <Route element={<RoleGuard allowedRoles={['manager', 'admin']} />}>
           <Route element={<AuthenticatedShell appEnv={appEnv} />}>
             <Route path="/manager/menu" element={<MenuManagePage />} />
+            <Route path="/manager/attendance" element={<ManagerAttendancePage />} />
             <Route
               path="/manager/overview"
               element={
@@ -205,7 +205,12 @@ export function AppShellRouter({
         offlineStore={offlineStore}
         invoiceProvider={invoiceProvider}
       >
-        {routes}
+        <AttendanceProvider
+          client={attendanceClient}
+          selfieFlagEnabled={attendanceSelfieEnabled}
+        >
+          {routes}
+        </AttendanceProvider>
       </OperationsProvider>
     </AuthProvider>
   );
@@ -215,6 +220,8 @@ export interface AppProps {
   appEnv: string;
   authClient: AuthClient;
   operationsClient?: OperationsClient;
+  attendanceClient?: AttendanceClient;
+  attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
 }
@@ -223,6 +230,8 @@ export function App({
   appEnv,
   authClient,
   operationsClient,
+  attendanceClient,
+  attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
 }: AppProps) {
@@ -232,6 +241,8 @@ export function App({
         appEnv={appEnv}
         authClient={authClient}
         operationsClient={operationsClient}
+        attendanceClient={attendanceClient}
+        attendanceSelfieEnabled={attendanceSelfieEnabled}
         offlineStore={offlineStore}
         invoiceProvider={invoiceProvider}
       />

@@ -7,6 +7,10 @@ const WebEnvSchema = z.object({
   VITE_SUPABASE_URL: z.string().url().default('http://127.0.0.1:54321'),
   VITE_SUPABASE_ANON_KEY: z.string().default(''),
   VITE_API_URL: z.string().url().default('http://127.0.0.1:3001'),
+  VITE_ATTENDANCE_SELFIE_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false'),
 });
 
 export interface WebEnv {
@@ -14,6 +18,7 @@ export interface WebEnv {
   supabaseUrl: string;
   supabaseAnonKey: string;
   apiUrl: string;
+  attendanceSelfieEnabled: boolean;
 }
 
 export function parseWebEnv(raw: Record<string, unknown>): WebEnv {
@@ -22,6 +27,7 @@ export function parseWebEnv(raw: Record<string, unknown>): WebEnv {
     VITE_SUPABASE_URL: raw.VITE_SUPABASE_URL,
     VITE_SUPABASE_ANON_KEY: raw.VITE_SUPABASE_ANON_KEY,
     VITE_API_URL: raw.VITE_API_URL,
+    VITE_ATTENDANCE_SELFIE_ENABLED: raw.VITE_ATTENDANCE_SELFIE_ENABLED,
   });
 
   return {
@@ -29,5 +35,6 @@ export function parseWebEnv(raw: Record<string, unknown>): WebEnv {
     supabaseUrl: parsed.VITE_SUPABASE_URL,
     supabaseAnonKey: parsed.VITE_SUPABASE_ANON_KEY,
     apiUrl: parsed.VITE_API_URL,
+    attendanceSelfieEnabled: parsed.VITE_ATTENDANCE_SELFIE_ENABLED === 'true',
   };
 }
