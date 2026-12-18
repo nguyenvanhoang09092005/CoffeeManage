@@ -6,6 +6,7 @@ import type { ApiEnv } from './config/env.js';
 import { registerAdminUserRoutes } from './routes/admin-users.js';
 import {
   createSupabaseAdminClients,
+  UpstreamAuthError,
   type AdminUserService,
   type AuthVerifier,
 } from './services/admin-users.js';
@@ -13,16 +14,32 @@ import {
 export const LOG_REDACT_PATHS: string[] = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.body.password',
   '*.password',
+  '*.*.password',
   '*.token',
+  '*.*.token',
+  '*.access_token',
+  '*.refresh_token',
   '*.cccd',
   '*.bank_account',
   '*.serviceRoleKey',
   '*.apiSecret',
+  '*.phone',
+  '*.email',
+  '*.full_name',
+  '*.salary',
+  '*.net_pay',
+  '*.gross_pay',
 ];
+
+export interface LogDestinationStream {
+  write(msg: string): void;
+}
 
 export interface BuildAppOptions {
   logger?: boolean;
+  loggerStream?: LogDestinationStream;
   authVerifier?: AuthVerifier;
   adminUserService?: AdminUserService;
   adminRateLimitMax?: number;
@@ -33,6 +50,8 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
 
   const app = Fastify({
     bodyLimit: 102_400,
+    requestTimeout: 15_000,
+    trustProxy: config.trustProxy,
     logger: enableLogger
       ? {
           level: config.appEnv === 'production' ? 'info' : 'debug',
@@ -40,6 +59,7 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
             paths: LOG_REDACT_PATHS,
             censor: '[REDACTED]',
           },
+          ...(options.loggerStream ? { stream: options.loggerStream } : {}),
         }
       : false,
   });
@@ -80,6 +100,17 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
   });
 
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof UpstreamAuthError) {
+      request.log.error({ err: error, code: error.code }, 'Upstream authentication provider error');
+      reply.status(502).send({
+        error: {
+          code: error.code,
+          message: 'Authentication provider error',
+        },
+      });
+      return;
+    }
+
     const statusCode =
       typeof (error as { statusCode?: unknown }).statusCode === 'number'
         ? (error as { statusCode: number }).statusCode
@@ -90,6 +121,26 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
         error: {
           code: 'RATE_LIMITED',
           message: 'Too many requests',
+        },
+      });
+      return;
+    }
+
+    if (statusCode === 413) {
+      reply.status(413).send({
+        error: {
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'Payload exceeds maximum allowed size',
+        },
+      });
+      return;
+    }
+
+    if (statusCode === 400 || statusCode === 415) {
+      reply.status(statusCode).send({
+        error: {
+          code: 'BAD_REQUEST',
+          message: 'Invalid request payload or content type',
         },
       });
       return;

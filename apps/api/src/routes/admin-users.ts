@@ -8,10 +8,19 @@ import type {
 
 const RoleSchema = z.enum(['admin', 'manager', 'staff']);
 
+const StrongPasswordSchema = z
+  .string()
+  .min(12)
+  .max(128)
+  .refine((v) => /[a-z]/.test(v), 'Password must include a lowercase letter')
+  .refine((v) => /[A-Z]/.test(v), 'Password must include an uppercase letter')
+  .refine((v) => /[0-9]/.test(v), 'Password must include a digit')
+  .refine((v) => /[^A-Za-z0-9]/.test(v), 'Password must include a symbol');
+
 const CreateUserBodySchema = z
   .object({
     email: z.string().trim().email().max(254),
-    password: z.string().min(12).max(128),
+    password: StrongPasswordSchema,
     full_name: z.string().trim().min(1).max(120),
     phone: z.string().trim().min(8).max(20).optional(),
     role: RoleSchema,
@@ -38,6 +47,9 @@ const UpdateUserAccessBodySchema = z
     'At least one field (role, branch_id, is_active) must be provided',
   );
 
+const REAUTH_MAX_AGE_SECONDS = 5 * 60;
+const CLOCK_SKEW_SECONDS = 60;
+
 export interface AdminUserRouteDeps {
   authVerifier: AuthVerifier;
   adminUserService: AdminUserService;
@@ -50,11 +62,42 @@ function extractBearerToken(headerValue: string | undefined): string | null {
   return match?.[1]?.trim() || null;
 }
 
+function isRecentPasswordAuth(passwordAuthAt: number | null, nowSec: number): boolean {
+  if (passwordAuthAt === null) return false;
+  if (passwordAuthAt > nowSec + CLOCK_SKEW_SECONDS) return false;
+  return nowSec - passwordAuthAt <= REAUTH_MAX_AGE_SECONDS;
+}
+
 export function registerAdminUserRoutes(
   app: FastifyInstance,
   deps: AdminUserRouteDeps,
 ): void {
   const actorMap = new WeakMap<FastifyRequest, AuthActor>();
+
+  function denyAuth(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    statusCode: 401 | 403,
+    code: string,
+    message: string,
+    actor?: AuthActor | null,
+  ): void {
+    request.log.warn(
+      {
+        event: 'admin_auth_denied',
+        statusCode,
+        code,
+        method: request.method,
+        url: request.url,
+        actorId: actor?.id ?? null,
+        actorRole: actor?.role ?? null,
+      },
+      'Admin access denied',
+    );
+    reply.status(statusCode).send({
+      error: { code, message },
+    });
+  }
 
   async function requireAdminAal2(
     request: FastifyRequest,
@@ -62,53 +105,48 @@ export function registerAdminUserRoutes(
   ): Promise<void> {
     const token = extractBearerToken(request.headers.authorization);
     if (!token) {
-      reply.status(401).send({
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'Authentication required',
-        },
-      });
+      denyAuth(request, reply, 401, 'UNAUTHORIZED', 'Authentication required');
       return;
     }
 
     const actor = await deps.authVerifier.verifyBearerToken(token);
     if (!actor) {
-      reply.status(401).send({
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'Invalid or expired token',
-        },
-      });
+      denyAuth(request, reply, 401, 'UNAUTHORIZED', 'Invalid or expired token');
       return;
     }
 
     if (!actor.isActive) {
-      reply.status(403).send({
-        error: {
-          code: 'ACCOUNT_INACTIVE',
-          message: 'Account is deactivated',
-        },
-      });
+      denyAuth(request, reply, 403, 'ACCOUNT_INACTIVE', 'Account is deactivated', actor);
       return;
     }
 
     if (actor.role !== 'admin') {
-      reply.status(403).send({
-        error: {
-          code: 'FORBIDDEN',
-          message: 'Admin privileges required',
-        },
-      });
+      denyAuth(request, reply, 403, 'FORBIDDEN', 'Admin privileges required', actor);
       return;
     }
 
     if (actor.aal !== 'aal2') {
-      reply.status(403).send({
-        error: {
-          code: 'MFA_AAL2_REQUIRED',
-          message: 'MFA verification (AAL2) is required for this operation',
-        },
-      });
+      denyAuth(
+        request,
+        reply,
+        403,
+        'MFA_AAL2_REQUIRED',
+        'MFA verification (AAL2) is required for this operation',
+        actor,
+      );
+      return;
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!isRecentPasswordAuth(actor.passwordAuthAt, nowSec)) {
+      denyAuth(
+        request,
+        reply,
+        403,
+        'REAUTH_REQUIRED',
+        'Recent password verification (within 5 minutes) is required for this operation',
+        actor,
+      );
       return;
     }
 

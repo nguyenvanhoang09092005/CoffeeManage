@@ -1,20 +1,78 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 const AppEnvSchema = z.enum(['development', 'staging', 'production']);
 
-const OriginSchema = z
-  .string()
-  .url()
-  .refine(
-    (value) => value.startsWith('http://') || value.startsWith('https://'),
-    'Origin must use http or https protocol',
-  );
+const TRUSTED_PROXY_KEYWORDS = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+function isValidOrigin(value: string, requireHttps: boolean): boolean {
+  try {
+    const parsed = new URL(value);
+    if (parsed.origin !== value) {
+      return false;
+    }
+    if (requireHttps) {
+      return parsed.protocol === 'https:';
+    }
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function isValidTrustedProxyEntry(entry: string): boolean {
+  if (TRUSTED_PROXY_KEYWORDS.has(entry)) {
+    return true;
+  }
+  const slashIdx = entry.indexOf('/');
+  if (slashIdx === -1) {
+    return isIP(entry) !== 0;
+  }
+  const ip = entry.slice(0, slashIdx);
+  const prefixRaw = entry.slice(slashIdx + 1);
+  if (!/^\d+$/.test(prefixRaw)) {
+    return false;
+  }
+  const ipVersion = isIP(ip);
+  const prefix = Number(prefixRaw);
+  if (ipVersion === 4) {
+    return prefix >= 0 && prefix <= 32;
+  }
+  if (ipVersion === 6) {
+    return prefix >= 0 && prefix <= 128;
+  }
+  return false;
+}
+
+function parseTrustProxy(rawValue: string | undefined): false | string[] {
+  if (rawValue === undefined) {
+    return false;
+  }
+  const trimmed = rawValue.trim();
+  if (trimmed.length === 0 || trimmed.toLowerCase() === 'false') {
+    return false;
+  }
+  const entries = trimmed
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  if (entries.length === 0) {
+    return false;
+  }
+  for (const entry of entries) {
+    if (!isValidTrustedProxyEntry(entry)) {
+      throw new Error(`Invalid TRUST_PROXY entry: ${entry}`);
+    }
+  }
+  return entries;
+}
 
 const RawApiEnvSchema = z.object({
   APP_ENV: AppEnvSchema.default('development'),
   API_HOST: z.string().min(1).default('127.0.0.1'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  ALLOWED_ORIGINS: z.string().default('http://localhost:5173'),
+  ALLOWED_ORIGINS: z.string().optional(),
+  TRUST_PROXY: z.string().optional(),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
 });
@@ -24,14 +82,23 @@ export interface ApiEnv {
   host: string;
   port: number;
   allowedOrigins: string[];
+  trustProxy: false | string[];
   supabaseUrl?: string;
   supabaseServiceRoleKey?: string;
 }
 
 export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
   const parsed = RawApiEnvSchema.parse(raw);
+  const isProd = parsed.APP_ENV === 'production';
 
-  const origins = parsed.ALLOWED_ORIGINS.split(',')
+  const rawOrigins = parsed.ALLOWED_ORIGINS;
+  if (isProd && (!rawOrigins || rawOrigins.trim().length === 0)) {
+    throw new Error('ALLOWED_ORIGINS must be explicitly configured in production');
+  }
+
+  const originsSource = rawOrigins ?? 'http://localhost:5173';
+  const origins = originsSource
+    .split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
 
@@ -39,13 +106,34 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
     throw new Error('ALLOWED_ORIGINS must include at least one valid origin');
   }
 
-  const allowedOrigins = origins.map((origin) => OriginSchema.parse(origin));
+  const allowedOrigins = origins.map((origin) => {
+    if (!isValidOrigin(origin, isProd)) {
+      throw new Error(
+        isProd
+          ? `Production origin must be exact https:// origin without path/slash: ${origin}`
+          : `Origin must be exact http(s):// origin without path/slash: ${origin}`,
+      );
+    }
+    return origin;
+  });
+
+  if (isProd) {
+    if (!parsed.SUPABASE_URL || !parsed.SUPABASE_URL.startsWith('https://')) {
+      throw new Error('SUPABASE_URL (https://) is required in production');
+    }
+    if (!parsed.SUPABASE_SERVICE_ROLE_KEY) {
+      throw new Error('SUPABASE_SERVICE_ROLE_KEY is required in production');
+    }
+  }
+
+  const trustProxy = parseTrustProxy(parsed.TRUST_PROXY);
 
   return {
     appEnv: parsed.APP_ENV,
     host: parsed.API_HOST,
     port: parsed.API_PORT,
     allowedOrigins,
+    trustProxy,
     ...(parsed.SUPABASE_URL ? { supabaseUrl: parsed.SUPABASE_URL } : {}),
     ...(parsed.SUPABASE_SERVICE_ROLE_KEY
       ? { supabaseServiceRoleKey: parsed.SUPABASE_SERVICE_ROLE_KEY }

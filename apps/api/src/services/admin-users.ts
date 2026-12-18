@@ -8,6 +8,7 @@ export interface AuthActor {
   branchId: string | null;
   isActive: boolean;
   aal: string | null;
+  passwordAuthAt: number | null;
 }
 
 export interface AuthVerifier {
@@ -48,6 +49,7 @@ export interface UpdatedUserAccess {
 export interface AuditRecordInput {
   actor: string;
   actor_role: AppRole;
+  source: 'user' | 'service' | 'system';
   action: string;
   entity: string;
   entity_id: string;
@@ -64,11 +66,17 @@ export interface AdminUserService {
   ): Promise<UpdatedUserAccess | null>;
 }
 
-/**
- * Extracts `aal` claim from a JWT payload ONLY AFTER signature/session
- * has been cryptographically verified via Supabase Auth (`auth.getUser`).
- */
-export function extractAalFromVerifiedJwt(token: string): string | null {
+export class UpstreamAuthError extends Error {
+  readonly statusCode = 502;
+  readonly code = 'AUTH_PROVIDER_ERROR';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'UpstreamAuthError';
+  }
+}
+
+function decodeVerifiedJwtPayload(token: string): Record<string, unknown> | null {
   const parts = token.split('.');
   if (parts.length !== 3 || !parts[1]) {
     return null;
@@ -76,11 +84,48 @@ export function extractAalFromVerifiedJwt(token: string): string | null {
 
   try {
     const decoded = Buffer.from(parts[1], 'base64url').toString('utf8');
-    const payload = JSON.parse(decoded) as Record<string, unknown>;
-    return typeof payload.aal === 'string' ? payload.aal : null;
+    const parsed = JSON.parse(decoded) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Extracts `aal` claim from a JWT payload ONLY AFTER signature/session
+ * has been cryptographically verified via Supabase Auth (`auth.getUser`).
+ */
+export function extractAalFromVerifiedJwt(token: string): string | null {
+  const payload = decodeVerifiedJwtPayload(token);
+  return payload && typeof payload.aal === 'string' ? payload.aal : null;
+}
+
+/**
+ * Extracts the latest `password` authentication timestamp (Unix seconds) from JWT `amr` claim
+ * ONLY AFTER signature/session has been verified via Supabase Auth (`auth.getUser`).
+ */
+export function extractPasswordAuthAtFromVerifiedJwt(token: string): number | null {
+  const payload = decodeVerifiedJwtPayload(token);
+  if (!payload || !Array.isArray(payload.amr)) {
+    return null;
+  }
+
+  let latest: number | null = null;
+  for (const entry of payload.amr) {
+    if (
+      entry &&
+      typeof entry === 'object' &&
+      (entry as { method?: unknown }).method === 'password' &&
+      typeof (entry as { timestamp?: unknown }).timestamp === 'number' &&
+      Number.isFinite((entry as { timestamp: number }).timestamp)
+    ) {
+      const ts = (entry as { timestamp: number }).timestamp;
+      if (latest === null || ts > latest) {
+        latest = ts;
+      }
+    }
+  }
+  return latest;
 }
 
 interface ProfileRow {
@@ -90,22 +135,96 @@ interface ProfileRow {
   is_active: boolean;
 }
 
-export function createSupabaseAdminClients(
-  supabaseUrl: string,
-  serviceRoleKey: string,
-): { authVerifier: AuthVerifier; adminUserService: AdminUserService } {
-  const supabase = createClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
+interface SupabaseErrorLike {
+  message: string;
+}
 
+export interface SupabaseAdminLikeClient {
+  auth: {
+    getUser(token: string): Promise<{
+      data: { user: { id: string } | null };
+      error: SupabaseErrorLike | null;
+    }>;
+    admin: {
+      createUser(params: {
+        email: string;
+        password: string;
+        email_confirm: boolean;
+      }): Promise<{
+        data: { user: { id: string } | null };
+        error: SupabaseErrorLike | null;
+      }>;
+      deleteUser(id: string): Promise<{
+        data: unknown;
+        error: SupabaseErrorLike | null;
+      }>;
+      updateUserById(
+        id: string,
+        attributes: { ban_duration: string },
+      ): Promise<{
+        data: unknown;
+        error: SupabaseErrorLike | null;
+      }>;
+    };
+  };
+  rpc(
+    fn: string,
+    args?: Record<string, unknown>,
+  ): Promise<{ data: unknown; error: SupabaseErrorLike | null }>;
+  from(table: string): {
+    select(columns: string): {
+      eq(column: string, value: string): {
+        single<T>(): Promise<{ data: T | null; error: SupabaseErrorLike | null }>;
+        maybeSingle<T>(): Promise<{ data: T | null; error: SupabaseErrorLike | null }>;
+      };
+    };
+    insert(values: Record<string, unknown> | AuditRecordInput): Promise<{ error: SupabaseErrorLike | null }>;
+    update(values: Record<string, unknown>): {
+      eq(column: string, value: string): {
+        select(columns: string): {
+          single<T>(): Promise<{ data: T | null; error: SupabaseErrorLike | null }>;
+        };
+      } & PromiseLike<{ error: SupabaseErrorLike | null }>;
+    };
+    delete(): {
+      eq(column: string, value: string): Promise<{ error: SupabaseErrorLike | null }>;
+    };
+  };
+}
+
+export function createAdminServicesFromClient(
+  supabase: SupabaseAdminLikeClient,
+): { authVerifier: AuthVerifier; adminUserService: AdminUserService } {
   async function writeAudit(entry: AuditRecordInput): Promise<void> {
     const { error } = await supabase.from('audit_log').insert(entry);
     if (error) {
       throw new Error(`Audit log write failed: ${error.message}`);
     }
+  }
+
+  async function rollbackProfileAndAuthUser(
+    userId: string,
+    removeProfile: boolean,
+    causeMessage: string,
+  ): Promise<never> {
+    const rollbackErrors: string[] = [];
+
+    if (removeProfile) {
+      const { error: profileDeleteError } = await supabase.from('profiles').delete().eq('id', userId);
+      if (profileDeleteError) {
+        rollbackErrors.push(`profile delete: ${profileDeleteError.message}`);
+      }
+    }
+
+    const { error: deleteError } = await supabase.auth.admin.deleteUser(userId);
+    if (deleteError) {
+      rollbackErrors.push(`auth delete: ${deleteError.message}`);
+    }
+
+    if (rollbackErrors.length > 0) {
+      throw new Error(`${causeMessage} (rollback failed: ${rollbackErrors.join('; ')})`);
+    }
+    throw new Error(causeMessage);
   }
 
   const authVerifier: AuthVerifier = {
@@ -131,6 +250,7 @@ export function createSupabaseAdminClients(
         branchId: profile.branch_id,
         isActive: profile.is_active,
         aal: extractAalFromVerifiedJwt(token),
+        passwordAuthAt: extractPasswordAuthAtFromVerifiedJwt(token),
       };
     },
   };
@@ -144,7 +264,9 @@ export function createSupabaseAdminClients(
       });
 
       if (authError || !createdAuth.user) {
-        throw new Error(`Failed to create auth user: ${authError?.message ?? 'unknown'}`);
+        throw new UpstreamAuthError(
+          `Failed to create auth user: ${authError?.message ?? 'unknown'}`,
+        );
       }
 
       const userId = createdAuth.user.id;
@@ -158,23 +280,32 @@ export function createSupabaseAdminClients(
       });
 
       if (profileError) {
-        await supabase.auth.admin.deleteUser(userId);
-        throw new Error(`Failed to create profile: ${profileError.message}`);
+        await rollbackProfileAndAuthUser(
+          userId,
+          false,
+          `Failed to create profile: ${profileError.message}`,
+        );
       }
 
-      await writeAudit({
-        actor: actor.id,
-        actor_role: actor.role,
-        action: 'ADMIN_CREATE_USER',
-        entity: 'profiles',
-        entity_id: userId,
-        old_data: null,
-        new_data: {
-          role: input.role,
-          branch_id: input.branch_id,
-          is_active: true,
-        },
-      });
+      try {
+        await writeAudit({
+          actor: actor.id,
+          actor_role: actor.role,
+          source: 'service',
+          action: 'ADMIN_CREATE_USER',
+          entity: 'profiles',
+          entity_id: userId,
+          old_data: null,
+          new_data: {
+            role: input.role,
+            branch_id: input.branch_id,
+            is_active: true,
+          },
+        });
+      } catch (auditErr) {
+        const message = auditErr instanceof Error ? auditErr.message : 'Audit log write failed';
+        await rollbackProfileAndAuthUser(userId, true, message);
+      }
 
       return {
         id: userId,
@@ -220,15 +351,38 @@ export function createSupabaseAdminClients(
         throw new Error(`Failed to update profile: ${updateError?.message ?? 'unknown'}`);
       }
 
-      if (patch.is_active === false) {
-        await supabase.auth.admin.updateUserById(userId, { ban_duration: '876000h' });
-      } else if (patch.is_active === true) {
-        await supabase.auth.admin.updateUserById(userId, { ban_duration: 'none' });
+      if (patch.is_active === false || patch.is_active === true) {
+        const banDuration = patch.is_active === false ? '876000h' : 'none';
+        const { error: banError } = await supabase.auth.admin.updateUserById(userId, {
+          ban_duration: banDuration,
+        });
+
+        if (banError) {
+          await supabase
+            .from('profiles')
+            .update({
+              role: existing.role,
+              branch_id: existing.branch_id,
+              is_active: existing.is_active,
+            })
+            .eq('id', userId);
+          throw new UpstreamAuthError(`Failed to update auth ban status: ${banError.message}`);
+        }
+
+        if (patch.is_active === false) {
+          const { error: revokeError } = await supabase.rpc('admin_revoke_user_sessions', {
+            p_user_id: userId,
+          });
+          if (revokeError) {
+            throw new UpstreamAuthError(`Failed to revoke user sessions: ${revokeError.message}`);
+          }
+        }
       }
 
       await writeAudit({
         actor: actor.id,
         actor_role: actor.role,
+        source: 'service',
         action: 'ADMIN_UPDATE_USER_ACCESS',
         entity: 'profiles',
         entity_id: userId,
@@ -249,4 +403,17 @@ export function createSupabaseAdminClients(
   };
 
   return { authVerifier, adminUserService };
+}
+
+export function createSupabaseAdminClients(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+): { authVerifier: AuthVerifier; adminUserService: AdminUserService } {
+  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+  return createAdminServicesFromClient(supabase as unknown as SupabaseAdminLikeClient);
 }
