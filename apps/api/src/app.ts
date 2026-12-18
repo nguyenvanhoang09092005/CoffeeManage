@@ -6,7 +6,12 @@ import type { ApiEnv } from './config/env.js';
 import { registerAdminUserRoutes } from './routes/admin-users.js';
 import { registerMediaRoutes } from './routes/media.js';
 import { registerPayrollRoutes } from './routes/payroll.js';
+import { registerReportRoutes } from './routes/reports.js';
 import type { CloudinaryConfig } from './services/cloudinary.js';
+import {
+  createSupabaseReportService,
+  type ReportService,
+} from './services/reports.js';
 import {
   createSupabasePayrollService,
   type PayrollService,
@@ -56,9 +61,12 @@ export interface BuildAppOptions {
   authVerifier?: AuthVerifier;
   adminUserService?: AdminUserService;
   payrollService?: PayrollService;
+  reportService?: ReportService;
   adminRateLimitMax?: number;
   mediaRateLimitMax?: number;
   payrollRateLimitMax?: number;
+  reportSummaryRateLimitMax?: number;
+  reportExportRateLimitMax?: number;
 }
 
 export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): FastifyInstance {
@@ -180,9 +188,10 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
   let authVerifier = options.authVerifier;
   let adminUserService = options.adminUserService;
   let payrollService = options.payrollService;
+  let reportService = options.reportService;
 
   if (
-    (!authVerifier || !adminUserService || !payrollService) &&
+    (!authVerifier || !adminUserService || !payrollService || !reportService) &&
     config.supabaseUrl &&
     config.supabaseServiceRoleKey
   ) {
@@ -195,6 +204,22 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
     payrollService =
       payrollService ??
       createSupabasePayrollService(config.supabaseUrl, config.supabaseServiceRoleKey);
+    reportService =
+      reportService ??
+      createSupabaseReportService(config.supabaseUrl, config.supabaseServiceRoleKey);
+  }
+
+  if (authVerifier && reportService) {
+    const verifiedAuth = authVerifier;
+    const verifiedReport = reportService;
+    app.register(async (scopedApp) => {
+      registerReportRoutes(scopedApp, {
+        authVerifier: verifiedAuth,
+        reportService: verifiedReport,
+        summaryRateLimitMax: options.reportSummaryRateLimitMax ?? 30,
+        exportRateLimitMax: options.reportExportRateLimitMax ?? 5,
+      });
+    });
   }
 
   if (authVerifier && payrollService) {

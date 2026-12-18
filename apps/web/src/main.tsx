@@ -12,6 +12,7 @@ import { createSupabaseOperationsClient } from './features/operations/supabase-o
 import { createSupabaseSchedulingClient } from './features/scheduling/supabase-scheduling-client';
 import { createSupabaseInventoryClient } from './features/inventory/supabase-inventory-client';
 import { createApiPayrollClient } from './features/payroll/api-payroll-client';
+import { createApiReportsClient } from './features/reports/api-reports-client';
 import './styles/globals.css';
 
 const env = parseWebEnv(import.meta.env);
@@ -22,6 +23,7 @@ const attendanceClient = createSupabaseAttendanceClient(supabase);
 const schedulingClient = createSupabaseSchedulingClient(supabase);
 const inventoryClient = createSupabaseInventoryClient(supabase);
 const payrollClient = createApiPayrollClient(supabase, env.apiUrl);
+const reportsClient = createApiReportsClient(supabase, env.apiUrl);
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -38,6 +40,7 @@ createRoot(rootElement).render(
       schedulingClient={schedulingClient}
       inventoryClient={inventoryClient}
       payrollClient={payrollClient}
+      reportsClient={reportsClient}
       attendanceSelfieEnabled={env.attendanceSelfieEnabled}
     />
     <PwaRegistration />

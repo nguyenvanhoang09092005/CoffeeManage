@@ -122,6 +122,12 @@ export default defineConfig(({ mode }) => {
               return 'app-core';
             }
             if (
+              norm.includes('/src/pages/ReportsDashboardPage') ||
+              norm.includes('/src/components/reports/')
+            ) {
+              return 'feature-reports';
+            }
+            if (
               norm.includes('/src/pages/InventoryPage') ||
               norm.includes('/src/features/inventory/inventory-rules') ||
               norm.includes('/src/features/inventory/types')

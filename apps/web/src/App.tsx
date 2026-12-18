@@ -11,6 +11,8 @@ import { InventoryProvider } from './features/inventory/inventory-context';
 import type { InventoryClient } from './features/inventory/types';
 import { PayrollProvider } from './features/payroll/payroll-context';
 import type { PayrollClient } from './features/payroll/types';
+import { ReportsProvider } from './features/reports/reports-context';
+import type { ReportsClient } from './features/reports/types';
 import type { InvoiceProvider } from './features/operations/invoice-provider';
 import type { OfflineStore } from './features/operations/offline-store';
 import { OperationsProvider } from './features/operations/operations-context';
@@ -33,6 +35,7 @@ const ManagerSchedulePage = lazy(() => import('./pages/ManagerSchedulePage'));
 const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const StaffPayslipsPage = lazy(() => import('./pages/StaffPayslipsPage'));
 const AdminPayrollPage = lazy(() => import('./pages/AdminPayrollPage'));
+const ReportsDashboardPage = lazy(() => import('./pages/ReportsDashboardPage'));
 
 function RouteLoadingFallback() {
   return (
@@ -64,6 +67,7 @@ export interface AppShellRouterProps {
   schedulingClient?: SchedulingClient;
   inventoryClient?: InventoryClient;
   payrollClient?: PayrollClient;
+  reportsClient?: ReportsClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -77,6 +81,7 @@ export function AppShellRouter({
   schedulingClient,
   inventoryClient,
   payrollClient,
+  reportsClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -105,43 +110,16 @@ export function AppShellRouter({
           <Route element={<AuthenticatedShell appEnv={appEnv} />}>
             <Route path="/manager/menu" element={<MenuManagePage />} />
             <Route path="/manager/attendance" element={<ManagerAttendancePage />} />
-            <Route
-              path="/manager/overview"
-              element={
-                <ModulePlaceholderPage
-                  title="Tổng quan chi nhánh"
-                  phase="P3–P8"
-                  summary="Bảng theo dõi vận hành ca làm việc và trạng thái quán."
-                />
-              }
-            />
+            <Route path="/manager/overview" element={<ReportsDashboardPage />} />
             <Route path="/manager/schedule" element={<ManagerSchedulePage />} />
             <Route path="/manager/inventory" element={<InventoryPage />} />
-            <Route
-              path="/manager/reports"
-              element={
-                <ModulePlaceholderPage
-                  title="Báo cáo vận hành"
-                  phase="P8"
-                  summary="Doanh thu, chi phí và đối chiếu sổ gốc sẽ triển khai ở P8."
-                />
-              }
-            />
+            <Route path="/manager/reports" element={<ReportsDashboardPage />} />
           </Route>
         </Route>
 
         <Route element={<RoleGuard allowedRoles={['admin']} />}>
           <Route element={<AuthenticatedShell appEnv={appEnv} />}>
-            <Route
-              path="/admin/overview"
-              element={
-                <ModulePlaceholderPage
-                  title="Tổng quan hệ thống"
-                  phase="P8"
-                  summary="Giám sát toàn bộ chi nhánh, bảo mật và chỉ số vận hành."
-                />
-              }
-            />
+            <Route path="/admin/overview" element={<ReportsDashboardPage />} />
             <Route
               path="/admin/users"
               element={
@@ -153,16 +131,7 @@ export function AppShellRouter({
               }
             />
             <Route path="/admin/payroll" element={<AdminPayrollPage />} />
-            <Route
-              path="/admin/reports"
-              element={
-                <ModulePlaceholderPage
-                  title="Báo cáo tổng hợp"
-                  phase="P8"
-                  summary="Báo cáo tài chính và hóa đơn điện tử sẽ triển khai ở P8."
-                />
-              }
-            />
+            <Route path="/admin/reports" element={<ReportsDashboardPage />} />
           </Route>
         </Route>
 
@@ -184,7 +153,9 @@ export function AppShellRouter({
         >
           <SchedulingProvider client={schedulingClient}>
             <InventoryProvider client={inventoryClient}>
-              <PayrollProvider client={payrollClient}>{routes}</PayrollProvider>
+              <PayrollProvider client={payrollClient}>
+                <ReportsProvider client={reportsClient}>{routes}</ReportsProvider>
+              </PayrollProvider>
             </InventoryProvider>
           </SchedulingProvider>
         </AttendanceProvider>
@@ -201,6 +172,7 @@ export interface AppProps {
   schedulingClient?: SchedulingClient;
   inventoryClient?: InventoryClient;
   payrollClient?: PayrollClient;
+  reportsClient?: ReportsClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -214,6 +186,7 @@ export function App({
   schedulingClient,
   inventoryClient,
   payrollClient,
+  reportsClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -228,6 +201,7 @@ export function App({
         schedulingClient={schedulingClient}
         inventoryClient={inventoryClient}
         payrollClient={payrollClient}
+        reportsClient={reportsClient}
         attendanceSelfieEnabled={attendanceSelfieEnabled}
         offlineStore={offlineStore}
         invoiceProvider={invoiceProvider}
