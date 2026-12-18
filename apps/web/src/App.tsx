@@ -5,6 +5,8 @@ import { getHomePathForRole } from './auth/role-home';
 import type { AuthClient } from './auth/types';
 import { AttendanceProvider } from './features/attendance/attendance-context';
 import type { AttendanceClient } from './features/attendance/types';
+import { SchedulingProvider } from './features/scheduling/scheduling-context';
+import type { SchedulingClient } from './features/scheduling/types';
 import type { InvoiceProvider } from './features/operations/invoice-provider';
 import type { OfflineStore } from './features/operations/offline-store';
 import { OperationsProvider } from './features/operations/operations-context';
@@ -22,6 +24,8 @@ const CashierPage = lazy(() => import('./pages/CashierPage'));
 const MenuManagePage = lazy(() => import('./pages/MenuManagePage'));
 const StaffAttendancePage = lazy(() => import('./pages/StaffAttendancePage'));
 const ManagerAttendancePage = lazy(() => import('./pages/ManagerAttendancePage'));
+const StaffShiftsPage = lazy(() => import('./pages/StaffShiftsPage'));
+const ManagerSchedulePage = lazy(() => import('./pages/ManagerSchedulePage'));
 
 function RouteLoadingFallback() {
   return (
@@ -50,6 +54,7 @@ export interface AppShellRouterProps {
   authClient: AuthClient;
   operationsClient?: OperationsClient;
   attendanceClient?: AttendanceClient;
+  schedulingClient?: SchedulingClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -60,6 +65,7 @@ export function AppShellRouter({
   authClient,
   operationsClient,
   attendanceClient,
+  schedulingClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -76,16 +82,7 @@ export function AppShellRouter({
             <Route path="/staff/order" element={<OrderPage />} />
             <Route path="/staff/kds" element={<KdsPage />} />
             <Route path="/staff/cashier" element={<CashierPage />} />
-            <Route
-              path="/staff/shifts"
-              element={
-                <ModulePlaceholderPage
-                  title="Ca của tôi"
-                  phase="P5"
-                  summary="Lịch ca làm việc, xin nghỉ và đổi ca sẽ triển khai ở P5."
-                />
-              }
-            />
+            <Route path="/staff/shifts" element={<StaffShiftsPage />} />
             <Route path="/staff/attendance" element={<StaffAttendancePage />} />
             <Route
               path="/staff/payslips"
@@ -115,16 +112,7 @@ export function AppShellRouter({
                 />
               }
             />
-            <Route
-              path="/manager/schedule"
-              element={
-                <ModulePlaceholderPage
-                  title="Lịch & Ca làm việc"
-                  phase="P5"
-                  summary="Xếp ca tuần và duyệt nghỉ phép/đổi ca sẽ triển khai ở P5."
-                />
-              }
-            />
+            <Route path="/manager/schedule" element={<ManagerSchedulePage />} />
             <Route
               path="/manager/inventory"
               element={
@@ -209,7 +197,7 @@ export function AppShellRouter({
           client={attendanceClient}
           selfieFlagEnabled={attendanceSelfieEnabled}
         >
-          {routes}
+          <SchedulingProvider client={schedulingClient}>{routes}</SchedulingProvider>
         </AttendanceProvider>
       </OperationsProvider>
     </AuthProvider>
@@ -221,6 +209,7 @@ export interface AppProps {
   authClient: AuthClient;
   operationsClient?: OperationsClient;
   attendanceClient?: AttendanceClient;
+  schedulingClient?: SchedulingClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -231,6 +220,7 @@ export function App({
   authClient,
   operationsClient,
   attendanceClient,
+  schedulingClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -242,6 +232,7 @@ export function App({
         authClient={authClient}
         operationsClient={operationsClient}
         attendanceClient={attendanceClient}
+        schedulingClient={schedulingClient}
         attendanceSelfieEnabled={attendanceSelfieEnabled}
         offlineStore={offlineStore}
         invoiceProvider={invoiceProvider}

@@ -87,17 +87,61 @@ export default defineConfig(({ mode }) => {
         apiUrl,
       }),
     },
+    esbuild: {
+      legalComments: 'none',
+    },
     build: {
       sourcemap: false,
       target: 'es2022',
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (!id.includes('node_modules')) return undefined;
-            if (id.includes('@supabase/')) return 'vendor-supabase';
-            if (id.includes('@tanstack/react-query')) return 'vendor-query';
-            if (id.includes('react-router')) return 'vendor-router';
-            if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+            const norm = id.replaceAll('\\', '/');
+            if (norm.includes('node_modules')) {
+              if (norm.includes('@supabase/')) return 'vendor-supabase';
+              if (norm.includes('@tanstack/react-query')) return 'vendor-query';
+              if (norm.includes('react-router')) return 'vendor-router';
+              if (norm.includes('react-dom') || norm.includes('/react/')) return 'vendor-react';
+              if (norm.includes('/zod/')) return 'vendor-zod';
+              if (norm.includes('lucide-react')) return 'vendor-icons';
+              return undefined;
+            }
+            if (
+              norm.includes('/src/auth/') ||
+              norm.includes('/src/config/') ||
+              norm.includes('/src/components/ui/') ||
+              norm.includes('/src/components/PwaRegistration') ||
+              norm.includes('-context.tsx') ||
+              norm.includes('supabase-operations-client') ||
+              norm.includes('supabase-attendance-client') ||
+              norm.includes('supabase-scheduling-client') ||
+              norm.includes('/src/features/operations/offline-store') ||
+              norm.includes('/src/features/operations/invoice-provider')
+            ) {
+              return 'app-core';
+            }
+            if (
+              norm.includes('/src/pages/ManagerSchedulePage') ||
+              norm.includes('/src/pages/StaffShiftsPage') ||
+              norm.includes('/src/features/scheduling/schedule-rules') ||
+              norm.includes('/src/features/scheduling/types')
+            ) {
+              return 'feature-scheduling';
+            }
+            if (
+              norm.includes('/src/pages/ManagerAttendancePage') ||
+              norm.includes('/src/pages/StaffAttendancePage')
+            ) {
+              return 'feature-attendance';
+            }
+            if (
+              norm.includes('/src/pages/OrderPage') ||
+              norm.includes('/src/pages/KdsPage') ||
+              norm.includes('/src/pages/CashierPage') ||
+              norm.includes('/src/pages/MenuManagePage')
+            ) {
+              return 'feature-operations';
+            }
             return undefined;
           },
         },

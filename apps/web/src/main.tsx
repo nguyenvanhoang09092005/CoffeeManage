@@ -9,6 +9,7 @@ import { PwaRegistration } from './components/PwaRegistration';
 import { parseWebEnv } from './config/env';
 import { createSupabaseAttendanceClient } from './features/attendance/supabase-attendance-client';
 import { createSupabaseOperationsClient } from './features/operations/supabase-operations-client';
+import { createSupabaseSchedulingClient } from './features/scheduling/supabase-scheduling-client';
 import './styles/globals.css';
 
 const env = parseWebEnv(import.meta.env);
@@ -16,6 +17,7 @@ const supabase = createSharedSupabaseClient(env.supabaseUrl, env.supabaseAnonKey
 const authClient = createAuthClientFromSupabase(supabase);
 const operationsClient = createSupabaseOperationsClient(supabase, env.apiUrl);
 const attendanceClient = createSupabaseAttendanceClient(supabase);
+const schedulingClient = createSupabaseSchedulingClient(supabase);
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -29,6 +31,7 @@ createRoot(rootElement).render(
       authClient={authClient}
       operationsClient={operationsClient}
       attendanceClient={attendanceClient}
+      schedulingClient={schedulingClient}
       attendanceSelfieEnabled={env.attendanceSelfieEnabled}
     />
     <PwaRegistration />
