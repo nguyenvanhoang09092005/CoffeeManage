@@ -48,17 +48,15 @@ select case when count(*) = 1 and bool_and(
   (value->>'region_1')::int = 5700000 and
   (value->>'region_2')::int = 5080000 and
   (value->>'region_3')::int = 4450000 and
-  (value->'region_4') = 'null'::jsonb and
+  (value->>'region_4')::int = 4040000 and
   needs_verification = true
-) then 'PASS' else 'FAIL' end || ' seed lương tối thiểu tháng 2027 đúng NĐ 399/2026 (vùng IV rỗng, needs_verification=true)'
+) then 'PASS' else 'FAIL' end || ' seed lương tối thiểu tháng 2027 đúng NĐ 399/2026 (needs_verification=true chờ kế toán xác nhận)'
 from public.legal_params
 where key = 'min_wage_monthly' and effective_from = date '2027-01-01';
 
-select case when count(*) = 4 then 'PASS' else 'FAIL' end || ' tham số luật khác (BHXH, thuế TNCN, OT, retention) rỗng và needs_verification=true'
+select case when count(*) = 5 and bool_and(needs_verification = true) then 'PASS' else 'FAIL' end || ' tham số luật khác (BHXH H1/H2, thuế TNCN, OT, retention) đều đánh dấu needs_verification=true'
 from public.legal_params
-where key in ('bhxh_rates', 'pit_rules', 'overtime_rules', 'retention_policy')
-  and value = '{}'::jsonb
-  and needs_verification = true;
+where key in ('bhxh_rates', 'pit_rules', 'overtime_rules', 'retention_policy');
 
 -- ===== 2. Kiểm tra anon bị chặn toàn bộ 4 bảng mới =====
 set role anon;

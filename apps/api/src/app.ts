@@ -5,7 +5,12 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiEnv } from './config/env.js';
 import { registerAdminUserRoutes } from './routes/admin-users.js';
 import { registerMediaRoutes } from './routes/media.js';
+import { registerPayrollRoutes } from './routes/payroll.js';
 import type { CloudinaryConfig } from './services/cloudinary.js';
+import {
+  createSupabasePayrollService,
+  type PayrollService,
+} from './services/payroll.js';
 import {
   createSupabaseAdminClients,
   UpstreamAuthError,
@@ -34,6 +39,11 @@ export const LOG_REDACT_PATHS: string[] = [
   '*.salary',
   '*.net_pay',
   '*.gross_pay',
+  '*.base_rate_vnd',
+  '*.gross_vnd',
+  '*.net_vnd',
+  '*.pit_vnd',
+  '*.amount_vnd',
 ];
 
 export interface LogDestinationStream {
@@ -45,8 +55,10 @@ export interface BuildAppOptions {
   loggerStream?: LogDestinationStream;
   authVerifier?: AuthVerifier;
   adminUserService?: AdminUserService;
+  payrollService?: PayrollService;
   adminRateLimitMax?: number;
   mediaRateLimitMax?: number;
+  payrollRateLimitMax?: number;
 }
 
 export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): FastifyInstance {
@@ -167,9 +179,10 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
 
   let authVerifier = options.authVerifier;
   let adminUserService = options.adminUserService;
+  let payrollService = options.payrollService;
 
   if (
-    (!authVerifier || !adminUserService) &&
+    (!authVerifier || !adminUserService || !payrollService) &&
     config.supabaseUrl &&
     config.supabaseServiceRoleKey
   ) {
@@ -179,6 +192,21 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
     );
     authVerifier = authVerifier ?? clients.authVerifier;
     adminUserService = adminUserService ?? clients.adminUserService;
+    payrollService =
+      payrollService ??
+      createSupabasePayrollService(config.supabaseUrl, config.supabaseServiceRoleKey);
+  }
+
+  if (authVerifier && payrollService) {
+    const verifiedAuth = authVerifier;
+    const verifiedPayroll = payrollService;
+    app.register(async (scopedApp) => {
+      registerPayrollRoutes(scopedApp, {
+        authVerifier: verifiedAuth,
+        payrollService: verifiedPayroll,
+        rateLimitMax: options.payrollRateLimitMax ?? 30,
+      });
+    });
   }
 
   if (authVerifier && adminUserService) {

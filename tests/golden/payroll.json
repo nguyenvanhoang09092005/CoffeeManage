@@ -1,0 +1,552 @@
+{
+  "schema_version": 1,
+  "status": "pending_accountant_approval",
+  "status_label_vi": "Chờ kế toán duyệt",
+  "rounding_rule": "HALF_UP_VND",
+  "note": "Bộ ca mẫu tính lương theo văn bản 2026 (NĐ 293/2025, Luật BHXH 2024, NĐ 161/2026, NQ 110/2025, Luật Thuế TNCN 109/2025/QH15, BLLĐ 2019 Điều 98). Kế toán phải xác nhận lại trước khi chạy lương thật.",
+  "legal_snapshots": {
+    "vn_2026_h1": {
+      "effective_date": "2026-03-31",
+      "min_wage_monthly": {
+        "region_1": 5310000,
+        "region_2": 4730000,
+        "region_3": 4140000,
+        "region_4": 3700000
+      },
+      "min_wage_hourly": {
+        "region_1": 25500,
+        "region_2": 22700,
+        "region_3": 19900,
+        "region_4": 17800
+      },
+      "bhxh_rates": {
+        "employee": { "bhxh": 0.08, "bhyt": 0.015, "bhtn": 0.01 },
+        "employer": { "bhxh": 0.175, "bhyt": 0.03, "bhtn": 0.01 },
+        "reference_level_vnd": 2340000,
+        "bhxh_bhyt_cap_vnd": 46800000,
+        "bhtn_cap_multiplier_min_wage": 20
+      },
+      "pit_rules": {
+        "personal_deduction_vnd": 15500000,
+        "dependent_deduction_vnd": 6200000,
+        "brackets": [
+          { "up_to_vnd": 10000000, "rate": 0.05 },
+          { "up_to_vnd": 30000000, "rate": 0.1 },
+          { "up_to_vnd": 60000000, "rate": 0.2 },
+          { "up_to_vnd": 100000000, "rate": 0.3 },
+          { "up_to_vnd": null, "rate": 0.35 }
+        ]
+      },
+      "overtime_rules": {
+        "weekday_ot_multiplier": 1.5,
+        "weekend_ot_multiplier": 2.0,
+        "holiday_ot_multiplier": 3.0,
+        "night_premium_rate": 0.3,
+        "night_ot_extra_rate": 0.2
+      },
+      "needs_verification_keys": ["bhxh_rates", "pit_rules", "overtime_rules"]
+    },
+    "vn_2026_h2": {
+      "effective_date": "2026-08-31",
+      "min_wage_monthly": {
+        "region_1": 5310000,
+        "region_2": 4730000,
+        "region_3": 4140000,
+        "region_4": 3700000
+      },
+      "min_wage_hourly": {
+        "region_1": 25500,
+        "region_2": 22700,
+        "region_3": 19900,
+        "region_4": 17800
+      },
+      "bhxh_rates": {
+        "employee": { "bhxh": 0.08, "bhyt": 0.015, "bhtn": 0.01 },
+        "employer": { "bhxh": 0.175, "bhyt": 0.03, "bhtn": 0.01 },
+        "reference_level_vnd": 2530000,
+        "bhxh_bhyt_cap_vnd": 50600000,
+        "bhtn_cap_multiplier_min_wage": 20
+      },
+      "pit_rules": {
+        "personal_deduction_vnd": 15500000,
+        "dependent_deduction_vnd": 6200000,
+        "brackets": [
+          { "up_to_vnd": 10000000, "rate": 0.05 },
+          { "up_to_vnd": 30000000, "rate": 0.1 },
+          { "up_to_vnd": 60000000, "rate": 0.2 },
+          { "up_to_vnd": 100000000, "rate": 0.3 },
+          { "up_to_vnd": null, "rate": 0.35 }
+        ]
+      },
+      "overtime_rules": {
+        "weekday_ot_multiplier": 1.5,
+        "weekend_ot_multiplier": 2.0,
+        "holiday_ot_multiplier": 3.0,
+        "night_premium_rate": 0.3,
+        "night_ot_extra_rate": 0.2
+      },
+      "needs_verification_keys": ["bhxh_rates", "pit_rules", "overtime_rules"]
+    }
+  },
+  "cases": [
+    {
+      "id": "hourly_part_time_basic",
+      "description": "Lương giờ part-time cơ bản 100h, vùng I, không BH bắt buộc, không thuế TNCN",
+      "legal_snapshot": "vn_2026_h1",
+      "input": {
+        "wage_region": 1,
+        "contract": {
+          "pay_type": "hourly",
+          "base_rate_vnd": 28000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": null,
+          "has_mandatory_insurance": false,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 6000,
+          "ot_weekday_minutes": 0,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 0
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 2800000,
+        "ot_weekday_vnd": 0,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 0,
+        "gross_vnd": 2800000,
+        "insurance_employee_vnd": 0,
+        "insurance_employer_vnd": 0,
+        "taxable_income_vnd": 0,
+        "pit_vnd": 0,
+        "advances_vnd": 0,
+        "deductions_vnd": 0,
+        "net_vnd": 2800000,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "hourly_below_min_wage_warning",
+      "description": "Lương giờ 24.000đ thấp hơn tối thiểu vùng I (25.500đ) phải phát sinh cảnh báo BELOW_MIN_WAGE",
+      "legal_snapshot": "vn_2026_h1",
+      "input": {
+        "wage_region": 1,
+        "contract": {
+          "pay_type": "hourly",
+          "base_rate_vnd": 24000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": null,
+          "has_mandatory_insurance": false,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 4800,
+          "ot_weekday_minutes": 0,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 0
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 1920000,
+        "ot_weekday_vnd": 0,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 0,
+        "gross_vnd": 1920000,
+        "insurance_employee_vnd": 0,
+        "insurance_employer_vnd": 0,
+        "taxable_income_vnd": 0,
+        "pit_vnd": 0,
+        "advances_vnd": 0,
+        "deductions_vnd": 0,
+        "net_vnd": 1920000,
+        "warning_codes": ["BELOW_MIN_WAGE", "LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "monthly_standard_full_insurance_no_pit",
+      "description": "Lương tháng chuẩn đủ 208h + phụ cấp chịu thuế và ăn ca miễn thuế, đóng BHXH/BHYT/BHTN, chưa đến ngưỡng thuế TNCN",
+      "legal_snapshot": "vn_2026_h1",
+      "input": {
+        "wage_region": 1,
+        "contract": {
+          "pay_type": "monthly",
+          "base_rate_vnd": 10000000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 1000000,
+          "non_taxable_allowance_vnd": 730000,
+          "insurance_base_vnd": 10000000,
+          "has_mandatory_insurance": true,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 12480,
+          "ot_weekday_minutes": 0,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 0
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 10000000,
+        "ot_weekday_vnd": 0,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 0,
+        "gross_vnd": 11730000,
+        "insurance_employee_vnd": 1050000,
+        "insurance_employer_vnd": 2150000,
+        "taxable_income_vnd": 0,
+        "pit_vnd": 0,
+        "advances_vnd": 0,
+        "deductions_vnd": 0,
+        "net_vnd": 10680000,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "monthly_prorated_bonus_advance_deduction",
+      "description": "Lương tháng thiếu công (180/208h) + thưởng + ứng lương + khấu trừ đồng phục/vỡ đồ",
+      "legal_snapshot": "vn_2026_h1",
+      "input": {
+        "wage_region": 2,
+        "contract": {
+          "pay_type": "monthly",
+          "base_rate_vnd": 10400000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": 10400000,
+          "has_mandatory_insurance": true,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 10800,
+          "ot_weekday_minutes": 0,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 0
+        },
+        "bonuses": [
+          { "label": "Thưởng doanh số tháng", "amount_vnd": 1500000, "source": "deduction:bonus-1" }
+        ],
+        "advances": [
+          { "label": "Ứng lương giữa tháng", "amount_vnd": 2000000, "source": "advance:adv-1" }
+        ],
+        "deductions": [
+          { "label": "Khấu trừ bồi hoàn dụng cụ", "amount_vnd": 300000, "source": "deduction:ded-1" }
+        ],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 9000000,
+        "ot_weekday_vnd": 0,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 0,
+        "gross_vnd": 10500000,
+        "insurance_employee_vnd": 1092000,
+        "insurance_employer_vnd": 2236000,
+        "taxable_income_vnd": 0,
+        "pit_vnd": 0,
+        "advances_vnd": 2000000,
+        "deductions_vnd": 300000,
+        "net_vnd": 7108000,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "ot_weekday_150_and_weekend_200_tax_exempt_excess",
+      "description": "OT ngày thường 150% (10h) + OT ngày nghỉ tuần 200% (8h), miễn thuế TNCN phần chênh OT, chịu thuế bậc 1 (5%)",
+      "legal_snapshot": "vn_2026_h1",
+      "input": {
+        "wage_region": 1,
+        "contract": {
+          "pay_type": "monthly",
+          "base_rate_vnd": 20800000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": 20800000,
+          "has_mandatory_insurance": true,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 12480,
+          "ot_weekday_minutes": 600,
+          "ot_weekend_minutes": 480,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 0
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 20800000,
+        "ot_weekday_vnd": 1500000,
+        "ot_weekend_vnd": 1600000,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 0,
+        "gross_vnd": 23900000,
+        "insurance_employee_vnd": 2184000,
+        "insurance_employer_vnd": 4472000,
+        "taxable_income_vnd": 4916000,
+        "pit_vnd": 245800,
+        "advances_vnd": 0,
+        "deductions_vnd": 0,
+        "net_vnd": 21470200,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "ot_holiday_300_and_night_shift_premium_30",
+      "description": "Lương giờ + OT ngày lễ 300% (8h) + phụ cấp ca đêm +30% (20h khung 22:00-06:00)",
+      "legal_snapshot": "vn_2026_h1",
+      "input": {
+        "wage_region": 1,
+        "contract": {
+          "pay_type": "hourly",
+          "base_rate_vnd": 40000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": null,
+          "has_mandatory_insurance": false,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 9600,
+          "ot_weekday_minutes": 0,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 480,
+          "night_minutes": 1200
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 6400000,
+        "ot_weekday_vnd": 0,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 960000,
+        "night_premium_vnd": 240000,
+        "gross_vnd": 7600000,
+        "insurance_employee_vnd": 0,
+        "insurance_employer_vnd": 0,
+        "taxable_income_vnd": 0,
+        "pit_vnd": 0,
+        "advances_vnd": 0,
+        "deductions_vnd": 0,
+        "net_vnd": 7600000,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "high_income_h1_2026_cap_46_8m_pit_tier3",
+      "description": "Thu nhập cao 52tr nửa đầu 2026: áp trần BHXH/BHYT 46,8tr (20x2,34tr), BHTN tính trên 52tr, thuế TNCN 5 bậc (chạm bậc 3: 20%)",
+      "legal_snapshot": "vn_2026_h1",
+      "input": {
+        "wage_region": 1,
+        "contract": {
+          "pay_type": "monthly",
+          "base_rate_vnd": 52000000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": 52000000,
+          "has_mandatory_insurance": true,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 12480,
+          "ot_weekday_minutes": 0,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 0
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 52000000,
+        "ot_weekday_vnd": 0,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 0,
+        "gross_vnd": 52000000,
+        "insurance_employee_vnd": 4966000,
+        "insurance_employer_vnd": 10114000,
+        "taxable_income_vnd": 31534000,
+        "pit_vnd": 2806800,
+        "advances_vnd": 0,
+        "deductions_vnd": 0,
+        "net_vnd": 44227200,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "high_income_h2_2026_cap_50_6m_dependents_2",
+      "description": "Thu nhập 60tr nửa cuối 2026 (NĐ 161/2026: trần BHXH/BHYT 50,6tr) + 2 người phụ thuộc (giảm trừ 27,9tr) + thuế bậc 2",
+      "legal_snapshot": "vn_2026_h2",
+      "input": {
+        "wage_region": 1,
+        "contract": {
+          "pay_type": "monthly",
+          "base_rate_vnd": 60000000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": 60000000,
+          "has_mandatory_insurance": true,
+          "dependents_count": 2
+        },
+        "attendance": {
+          "worked_minutes": 12480,
+          "ot_weekday_minutes": 0,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 0
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 60000000,
+        "ot_weekday_vnd": 0,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 0,
+        "gross_vnd": 60000000,
+        "insurance_employee_vnd": 5407000,
+        "insurance_employer_vnd": 10973000,
+        "taxable_income_vnd": 26693000,
+        "pit_vnd": 2169300,
+        "advances_vnd": 0,
+        "deductions_vnd": 0,
+        "net_vnd": 52423700,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "prior_period_adjustment_correction",
+      "description": "Điều chỉnh sai sót kỳ trước đã khóa bằng bút toán bù (+) và thu hồi (-) ở kỳ lương sau",
+      "legal_snapshot": "vn_2026_h2",
+      "input": {
+        "wage_region": 1,
+        "contract": {
+          "pay_type": "hourly",
+          "base_rate_vnd": 30000,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": null,
+          "has_mandatory_insurance": false,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 6000,
+          "ot_weekday_minutes": 0,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 0
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": [
+          { "label": "Bù OT thiếu kỳ 2026-07", "amount_vnd": 450000, "source": "prior_period_adjustment:2026-07" },
+          { "label": "Thu hồi chi thừa kỳ 2026-07", "amount_vnd": -150000, "source": "prior_period_adjustment:2026-07" }
+        ]
+      },
+      "expected": {
+        "base_pay_vnd": 3000000,
+        "ot_weekday_vnd": 0,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 0,
+        "gross_vnd": 3450000,
+        "insurance_employee_vnd": 0,
+        "insurance_employer_vnd": 0,
+        "taxable_income_vnd": 0,
+        "pit_vnd": 0,
+        "advances_vnd": 0,
+        "deductions_vnd": 150000,
+        "net_vnd": 3300000,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    },
+    {
+      "id": "rounding_half_up_exact_half",
+      "description": "Kiểm tra quy tắc làm tròn HALF_UP_VND cho đúng mốc .5 (lương cơ bản, OT 150%, ca đêm +30%)",
+      "legal_snapshot": "vn_2026_h2",
+      "input": {
+        "wage_region": 3,
+        "contract": {
+          "pay_type": "hourly",
+          "base_rate_vnd": 25005,
+          "standard_hours_per_month": 208,
+          "allowance_vnd": 0,
+          "non_taxable_allowance_vnd": 0,
+          "insurance_base_vnd": null,
+          "has_mandatory_insurance": false,
+          "dependents_count": 0
+        },
+        "attendance": {
+          "worked_minutes": 30,
+          "ot_weekday_minutes": 20,
+          "ot_weekend_minutes": 0,
+          "ot_holiday_minutes": 0,
+          "night_minutes": 20
+        },
+        "bonuses": [],
+        "advances": [],
+        "deductions": [],
+        "prior_adjustments": []
+      },
+      "expected": {
+        "base_pay_vnd": 12503,
+        "ot_weekday_vnd": 12503,
+        "ot_weekend_vnd": 0,
+        "ot_holiday_vnd": 0,
+        "night_premium_vnd": 2501,
+        "gross_vnd": 27507,
+        "insurance_employee_vnd": 0,
+        "insurance_employer_vnd": 0,
+        "taxable_income_vnd": 0,
+        "pit_vnd": 0,
+        "advances_vnd": 0,
+        "deductions_vnd": 0,
+        "net_vnd": 27507,
+        "warning_codes": ["LEGAL_PARAMS_NEEDS_VERIFICATION"]
+      }
+    }
+  ]
+}
