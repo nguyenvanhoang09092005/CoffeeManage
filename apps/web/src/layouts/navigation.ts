@@ -4,9 +4,12 @@ import {
   CalendarDays,
   Clock,
   Coffee,
+  CreditCard,
+  Flame,
   LayoutDashboard,
   ReceiptText,
   Users,
+  UtensilsCrossed,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -54,13 +57,22 @@ export function getSidebarNavForRole(role: AppRole): NavItem[] {
   if (role === 'admin') {
     return [
       ...ADMIN_NAV,
+      { to: '/manager/menu', label: 'Thực đơn', icon: UtensilsCrossed },
       { to: '/manager/schedule', label: 'Lịch & Ca', icon: CalendarDays },
       { to: '/manager/inventory', label: 'Kho', icon: Boxes },
       { to: '/staff/order', label: 'Order', icon: Coffee },
+      { to: '/staff/kds', label: 'Pha chế (KDS)', icon: Flame },
+      { to: '/staff/cashier', label: 'Thu ngân', icon: CreditCard },
     ];
   }
   if (role === 'manager') {
-    return [...MANAGER_NAV, { to: '/staff/order', label: 'Order', icon: Coffee }];
+    return [
+      ...MANAGER_NAV,
+      { to: '/manager/menu', label: 'Thực đơn', icon: UtensilsCrossed },
+      { to: '/staff/order', label: 'Order', icon: Coffee },
+      { to: '/staff/kds', label: 'Pha chế (KDS)', icon: Flame },
+      { to: '/staff/cashier', label: 'Thu ngân', icon: CreditCard },
+    ];
   }
   return [];
 }

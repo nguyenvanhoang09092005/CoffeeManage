@@ -3,6 +3,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from './auth/auth-context';
 import { getHomePathForRole } from './auth/role-home';
 import type { AuthClient } from './auth/types';
+import type { InvoiceProvider } from './features/operations/invoice-provider';
+import type { OfflineStore } from './features/operations/offline-store';
+import { OperationsProvider } from './features/operations/operations-context';
+import type { OperationsClient } from './features/operations/types';
 import { RoleGuard } from './router/RoleGuard';
 
 const AuthenticatedShell = lazy(() => import('./layouts/AuthenticatedShell'));
@@ -10,6 +14,10 @@ const LoginPage = lazy(() => import('./pages/LoginPage'));
 const MfaPage = lazy(() => import('./pages/MfaPage'));
 const AccountPage = lazy(() => import('./pages/AccountPage'));
 const ModulePlaceholderPage = lazy(() => import('./pages/ModulePlaceholderPage'));
+const OrderPage = lazy(() => import('./pages/OrderPage'));
+const KdsPage = lazy(() => import('./pages/KdsPage'));
+const CashierPage = lazy(() => import('./pages/CashierPage'));
+const MenuManagePage = lazy(() => import('./pages/MenuManagePage'));
 
 function RouteLoadingFallback() {
   return (
@@ -36,156 +44,169 @@ function RoleHomeRedirect() {
 export interface AppShellRouterProps {
   appEnv: string;
   authClient: AuthClient;
+  operationsClient?: OperationsClient;
+  offlineStore?: OfflineStore;
+  invoiceProvider?: InvoiceProvider;
 }
 
-export function AppShellRouter({ appEnv, authClient }: AppShellRouterProps) {
+export function AppShellRouter({
+  appEnv,
+  authClient,
+  operationsClient,
+  offlineStore,
+  invoiceProvider,
+}: AppShellRouterProps) {
+  const routes = (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <Routes>
+        <Route path="/" element={<RoleHomeRedirect />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/mfa" element={<MfaPage />} />
+
+        <Route element={<RoleGuard allowedRoles={['staff', 'manager', 'admin']} />}>
+          <Route element={<AuthenticatedShell appEnv={appEnv} />}>
+            <Route path="/staff/order" element={<OrderPage />} />
+            <Route path="/staff/kds" element={<KdsPage />} />
+            <Route path="/staff/cashier" element={<CashierPage />} />
+            <Route
+              path="/staff/shifts"
+              element={
+                <ModulePlaceholderPage
+                  title="Ca của tôi"
+                  phase="P5"
+                  summary="Lịch ca làm việc, xin nghỉ và đổi ca sẽ triển khai ở P5."
+                />
+              }
+            />
+            <Route
+              path="/staff/attendance"
+              element={
+                <ModulePlaceholderPage
+                  title="Chấm công"
+                  phase="P4"
+                  summary="Chấm công giờ máy chủ kèm xác thực vị trí/thiết bị sẽ triển khai ở P4."
+                />
+              }
+            />
+            <Route
+              path="/staff/payslips"
+              element={
+                <ModulePlaceholderPage
+                  title="Phiếu lương"
+                  phase="P7"
+                  summary="Xem phiếu lương cá nhân theo kỳ đã khóa sẽ triển khai ở P7."
+                />
+              }
+            />
+            <Route path="/account" element={<AccountPage />} />
+          </Route>
+        </Route>
+
+        <Route element={<RoleGuard allowedRoles={['manager', 'admin']} />}>
+          <Route element={<AuthenticatedShell appEnv={appEnv} />}>
+            <Route path="/manager/menu" element={<MenuManagePage />} />
+            <Route
+              path="/manager/overview"
+              element={
+                <ModulePlaceholderPage
+                  title="Tổng quan chi nhánh"
+                  phase="P3–P8"
+                  summary="Bảng theo dõi vận hành ca làm việc và trạng thái quán."
+                />
+              }
+            />
+            <Route
+              path="/manager/schedule"
+              element={
+                <ModulePlaceholderPage
+                  title="Lịch & Ca làm việc"
+                  phase="P5"
+                  summary="Xếp ca tuần và duyệt nghỉ phép/đổi ca sẽ triển khai ở P5."
+                />
+              }
+            />
+            <Route
+              path="/manager/inventory"
+              element={
+                <ModulePlaceholderPage
+                  title="Kho nguyên liệu"
+                  phase="P6"
+                  summary="Nhập/xuất kho, công thức định lượng và kiểm kê sẽ triển khai ở P6."
+                />
+              }
+            />
+            <Route
+              path="/manager/reports"
+              element={
+                <ModulePlaceholderPage
+                  title="Báo cáo vận hành"
+                  phase="P8"
+                  summary="Doanh thu, chi phí và đối chiếu sổ gốc sẽ triển khai ở P8."
+                />
+              }
+            />
+          </Route>
+        </Route>
+
+        <Route element={<RoleGuard allowedRoles={['admin']} />}>
+          <Route element={<AuthenticatedShell appEnv={appEnv} />}>
+            <Route
+              path="/admin/overview"
+              element={
+                <ModulePlaceholderPage
+                  title="Tổng quan hệ thống"
+                  phase="P8"
+                  summary="Giám sát toàn bộ chi nhánh, bảo mật và chỉ số vận hành."
+                />
+              }
+            />
+            <Route
+              path="/admin/users"
+              element={
+                <ModulePlaceholderPage
+                  title="Quản lý nhân sự & tài khoản"
+                  phase="P4–P5"
+                  summary="Cấp tài khoản, phân vai trò và khóa phiên qua Admin API."
+                />
+              }
+            />
+            <Route
+              path="/admin/payroll"
+              element={
+                <ModulePlaceholderPage
+                  title="Bảng lương & duyệt kỳ lương"
+                  phase="P7"
+                  summary="Tính lương tất định từ legal_params và phê duyệt AAL2 sẽ triển khai ở P7."
+                />
+              }
+            />
+            <Route
+              path="/admin/reports"
+              element={
+                <ModulePlaceholderPage
+                  title="Báo cáo tổng hợp"
+                  phase="P8"
+                  summary="Báo cáo tài chính và hóa đơn điện tử sẽ triển khai ở P8."
+                />
+              }
+            />
+          </Route>
+        </Route>
+
+        <Route path="*" element={<RoleHomeRedirect />} />
+      </Routes>
+    </Suspense>
+  );
+
   return (
     <AuthProvider client={authClient}>
-      <Suspense fallback={<RouteLoadingFallback />}>
-        <Routes>
-          <Route path="/" element={<RoleHomeRedirect />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/mfa" element={<MfaPage />} />
-
-          <Route element={<RoleGuard allowedRoles={['staff', 'manager', 'admin']} />}>
-            <Route element={<AuthenticatedShell appEnv={appEnv} />}>
-                <Route
-                  path="/staff/order"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Order tại quầy & bàn"
-                      phase="P3"
-                      summary="Đặt món nhanh một tay, gửi pha chế realtime và thanh toán sẽ triển khai ở P3."
-                    />
-                  }
-                />
-                <Route
-                  path="/staff/shifts"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Ca của tôi"
-                      phase="P5"
-                      summary="Lịch ca làm việc, xin nghỉ và đổi ca sẽ triển khai ở P5."
-                    />
-                  }
-                />
-                <Route
-                  path="/staff/attendance"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Chấm công"
-                      phase="P4"
-                      summary="Chấm công giờ máy chủ kèm xác thực vị trí/thiết bị sẽ triển khai ở P4."
-                    />
-                  }
-                />
-                <Route
-                  path="/staff/payslips"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Phiếu lương"
-                      phase="P7"
-                      summary="Xem phiếu lương cá nhân theo kỳ đã khóa sẽ triển khai ở P7."
-                    />
-                  }
-                />
-                <Route path="/account" element={<AccountPage />} />
-              </Route>
-            </Route>
-
-          <Route element={<RoleGuard allowedRoles={['manager', 'admin']} />}>
-            <Route element={<AuthenticatedShell appEnv={appEnv} />}>
-                <Route
-                  path="/manager/overview"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Tổng quan chi nhánh"
-                      phase="P3–P8"
-                      summary="Bảng theo dõi vận hành ca làm việc và trạng thái quán."
-                    />
-                  }
-                />
-                <Route
-                  path="/manager/schedule"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Lịch & Ca làm việc"
-                      phase="P5"
-                      summary="Xếp ca tuần và duyệt nghỉ phép/đổi ca sẽ triển khai ở P5."
-                    />
-                  }
-                />
-                <Route
-                  path="/manager/inventory"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Kho nguyên liệu"
-                      phase="P6"
-                      summary="Nhập/xuất kho, công thức định lượng và kiểm kê sẽ triển khai ở P6."
-                    />
-                  }
-                />
-                <Route
-                  path="/manager/reports"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Báo cáo vận hành"
-                      phase="P8"
-                      summary="Doanh thu, chi phí và đối chiếu sổ gốc sẽ triển khai ở P8."
-                    />
-                  }
-                />
-              </Route>
-            </Route>
-
-          <Route element={<RoleGuard allowedRoles={['admin']} />}>
-            <Route element={<AuthenticatedShell appEnv={appEnv} />}>
-                <Route
-                  path="/admin/overview"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Tổng quan hệ thống"
-                      phase="P8"
-                      summary="Giám sát toàn bộ chi nhánh, bảo mật và chỉ số vận hành."
-                    />
-                  }
-                />
-                <Route
-                  path="/admin/users"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Quản lý nhân sự & tài khoản"
-                      phase="P4–P5"
-                      summary="Cấp tài khoản, phân vai trò và khóa phiên qua Admin API."
-                    />
-                  }
-                />
-                <Route
-                  path="/admin/payroll"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Bảng lương & duyệt kỳ lương"
-                      phase="P7"
-                      summary="Tính lương tất định từ legal_params và phê duyệt AAL2 sẽ triển khai ở P7."
-                    />
-                  }
-                />
-                <Route
-                  path="/admin/reports"
-                  element={
-                    <ModulePlaceholderPage
-                      title="Báo cáo tổng hợp"
-                      phase="P8"
-                      summary="Báo cáo tài chính và hóa đơn điện tử sẽ triển khai ở P8."
-                    />
-                  }
-                />
-              </Route>
-            </Route>
-
-          <Route path="*" element={<RoleHomeRedirect />} />
-        </Routes>
-      </Suspense>
+      <OperationsProvider
+        client={operationsClient}
+        offlineStore={offlineStore}
+        invoiceProvider={invoiceProvider}
+      >
+        {routes}
+      </OperationsProvider>
     </AuthProvider>
   );
 }
@@ -193,12 +214,27 @@ export function AppShellRouter({ appEnv, authClient }: AppShellRouterProps) {
 export interface AppProps {
   appEnv: string;
   authClient: AuthClient;
+  operationsClient?: OperationsClient;
+  offlineStore?: OfflineStore;
+  invoiceProvider?: InvoiceProvider;
 }
 
-export function App({ appEnv, authClient }: AppProps) {
+export function App({
+  appEnv,
+  authClient,
+  operationsClient,
+  offlineStore,
+  invoiceProvider,
+}: AppProps) {
   return (
     <BrowserRouter>
-      <AppShellRouter appEnv={appEnv} authClient={authClient} />
+      <AppShellRouter
+        appEnv={appEnv}
+        authClient={authClient}
+        operationsClient={operationsClient}
+        offlineStore={offlineStore}
+        invoiceProvider={invoiceProvider}
+      />
     </BrowserRouter>
   );
 }

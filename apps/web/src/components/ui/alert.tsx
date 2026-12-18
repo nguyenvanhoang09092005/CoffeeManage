@@ -22,3 +22,7 @@ export interface AlertProps
 export function Alert({ className, variant, ...props }: AlertProps) {
   return <div role="alert" className={cn(alertVariants({ variant }), className)} {...props} />;
 }
+
+export function AlertDescription({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('leading-relaxed', className)} {...props} />;
+}

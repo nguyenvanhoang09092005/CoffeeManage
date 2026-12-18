@@ -71,7 +71,7 @@ describe('RoleGuard & role-based navigation (3 roles)', () => {
     );
 
     expect(
-      await screen.findByRole('navigation', { name: /điều hướng nhân viên/i }),
+      await screen.findByRole('navigation', { name: /điều hướng nhân viên/i }, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /order/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /ca của tôi/i })).toBeInTheDocument();

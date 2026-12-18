@@ -1,13 +1,19 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { createSupabaseAuthClient } from './auth/supabase-auth-client';
+import {
+  createAuthClientFromSupabase,
+  createSharedSupabaseClient,
+} from './auth/supabase-auth-client';
 import { PwaRegistration } from './components/PwaRegistration';
 import { parseWebEnv } from './config/env';
+import { createSupabaseOperationsClient } from './features/operations/supabase-operations-client';
 import './styles/globals.css';
 
 const env = parseWebEnv(import.meta.env);
-const authClient = createSupabaseAuthClient(env.supabaseUrl, env.supabaseAnonKey);
+const supabase = createSharedSupabaseClient(env.supabaseUrl, env.supabaseAnonKey);
+const authClient = createAuthClientFromSupabase(supabase);
+const operationsClient = createSupabaseOperationsClient(supabase, env.apiUrl);
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -16,7 +22,7 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App appEnv={env.appEnv} authClient={authClient} />
+    <App appEnv={env.appEnv} authClient={authClient} operationsClient={operationsClient} />
     <PwaRegistration />
   </StrictMode>,
 );

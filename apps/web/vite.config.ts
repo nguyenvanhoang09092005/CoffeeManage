@@ -48,12 +48,27 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          // Precache app shell only; business/API data caching is deferred to P3+
+          // Precache app shell + CacheFirst for public Cloudinary menu images
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/rest\//],
-          runtimeCaching: [],
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/res\.cloudinary\.com\/.*\/image\/upload\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'cloudinary-menu-images',
+                expiration: {
+                  maxEntries: 200,
+                  maxAgeSeconds: 60 * 60 * 24 * 14,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
       }),
     ],

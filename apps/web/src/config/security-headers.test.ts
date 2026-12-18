@@ -17,7 +17,7 @@ describe('security headers & CSP', () => {
     expect(csp).toContain("font-src 'self'");
     expect(csp).toContain("img-src 'self' data: https://res.cloudinary.com");
     expect(csp).toContain(
-      "connect-src 'self' https://supabase.cafe.vn wss://supabase.cafe.vn https://api.cafe.vn https://res.cloudinary.com",
+      "connect-src 'self' https://supabase.cafe.vn wss://supabase.cafe.vn https://api.cafe.vn https://res.cloudinary.com https://api.cloudinary.com",
     );
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");

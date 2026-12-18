@@ -25,7 +25,7 @@ export function AppShell({ appEnv }: AppShellProps) {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground md:flex-row">
       {isManagement ? (
-        <aside className="hidden border-r border-border bg-card md:flex md:w-60 md:shrink-0 md:flex-col">
+        <aside className="no-print hidden border-r border-border bg-card md:flex md:w-60 md:shrink-0 md:flex-col">
           <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-on-primary">
               <Coffee className="h-4 w-4" aria-hidden="true" />
@@ -84,7 +84,7 @@ export function AppShell({ appEnv }: AppShellProps) {
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-card px-4">
+        <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-card px-4">
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-base font-bold text-foreground">
               Quản lý Quán Cà Phê
@@ -124,7 +124,7 @@ export function AppShell({ appEnv }: AppShellProps) {
       <nav
         aria-label={isManagement ? 'Điều hướng nhanh' : 'Điều hướng nhân viên'}
         className={cn(
-          'fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]',
+          'no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]',
           isManagement ? 'md:hidden' : '',
         )}
       >

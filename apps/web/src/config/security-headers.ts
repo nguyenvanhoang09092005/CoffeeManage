@@ -5,6 +5,7 @@ export interface SecurityHeadersOptions {
 }
 
 const CLOUDINARY_ORIGIN = 'https://res.cloudinary.com';
+const CLOUDINARY_UPLOAD_ORIGIN = 'https://api.cloudinary.com';
 
 function extractOrigin(rawUrl: string): string | null {
   try {
@@ -36,7 +37,7 @@ export function buildCsp({ mode, supabaseUrl, apiUrl }: SecurityHeadersOptions):
   if (apiOrigin && !connectSources.includes(apiOrigin)) {
     connectSources.push(apiOrigin);
   }
-  connectSources.push(CLOUDINARY_ORIGIN);
+  connectSources.push(CLOUDINARY_ORIGIN, CLOUDINARY_UPLOAD_ORIGIN);
   if (isDev) {
     connectSources.push('ws://localhost:*', 'ws://127.0.0.1:*');
   }

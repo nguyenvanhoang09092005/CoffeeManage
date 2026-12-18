@@ -60,3 +60,37 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .receipt-print-sheet {
+    display: block !important;
+    margin: 0 auto !important;
+    padding: 2mm !important;
+    border: none !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+
+  .receipt-58mm {
+    width: 58mm !important;
+    max-width: 58mm !important;
+  }
+
+  .receipt-80mm {
+    width: 80mm !important;
+    max-width: 80mm !important;
+  }
+}

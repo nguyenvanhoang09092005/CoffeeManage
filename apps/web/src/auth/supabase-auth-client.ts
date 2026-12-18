@@ -17,22 +17,20 @@ function isAssuranceLevel(value: unknown): value is AssuranceLevel {
   return value === 'aal1' || value === 'aal2' || value === null;
 }
 
-export function createSupabaseAuthClient(
+export function createSharedSupabaseClient(
   supabaseUrl: string,
   supabaseAnonKey: string,
-): AuthClient {
-  const client: SupabaseClient = createClient(
-    supabaseUrl,
-    supabaseAnonKey || 'placeholder-anon-key',
-    {
-      auth: {
-        autoRefreshToken: true,
-        persistSession: true,
-        detectSessionInUrl: false,
-      },
+): SupabaseClient {
+  return createClient(supabaseUrl, supabaseAnonKey || 'placeholder-anon-key', {
+    auth: {
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
     },
-  );
+  });
+}
 
+export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient {
   return {
     async getSession() {
       const { data, error } = await client.auth.getSession();
@@ -145,4 +143,13 @@ export function createSupabaseAuthClient(
       return { error };
     },
   };
+}
+
+export function createSupabaseAuthClient(
+  supabaseUrl: string,
+  supabaseAnonKey: string,
+): AuthClient {
+  return createAuthClientFromSupabase(
+    createSharedSupabaseClient(supabaseUrl, supabaseAnonKey),
+  );
 }
