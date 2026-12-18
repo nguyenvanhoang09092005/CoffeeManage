@@ -11,6 +11,7 @@ export default tseslint.config(
       '**/coverage/**',
       '.agent/**',
       '.github/modernize/**',
+      '.lighthouseci/**',
       'graphify-out/**',
     ],
   },
@@ -28,10 +29,25 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+          message: 'dangerouslySetInnerHTML is forbidden (XSS/CSP policy).',
+        },
+        {
+          selector: 'Property[key.name="dangerouslySetInnerHTML"]',
+          message: 'dangerouslySetInnerHTML is forbidden (XSS/CSP policy).',
+        },
+        {
+          selector: 'Property[key.value="dangerouslySetInnerHTML"]',
+          message: 'dangerouslySetInnerHTML is forbidden (XSS/CSP policy).',
+        },
+      ],
     },
   },
   {
-    files: ['apps/api/**/*.ts', 'scripts/**/*.mjs'],
+    files: ['apps/api/**/*.ts', 'scripts/**/*.mjs', '*.cjs'],
     languageOptions: {
       globals: {
         ...globals.node,
