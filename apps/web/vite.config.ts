@@ -135,6 +135,8 @@ export default defineConfig(({ mode }) => {
               norm.includes('/src/pages/AdminPayrollPage') ||
               norm.includes('/src/pages/AdminUsersPage') ||
               norm.includes('/src/pages/AdminBranchesPage') ||
+              norm.includes('/src/pages/AdminSettingsPage') ||
+              norm.includes('/src/pages/AdminAuditPage') ||
               norm.includes('/src/components/admin/') ||
               norm.includes('/src/pages/StaffPayslipsPage')
             ) {
@@ -157,7 +159,9 @@ export default defineConfig(({ mode }) => {
             if (
               norm.includes('/src/pages/LoginPage') ||
               norm.includes('/src/pages/MfaPage') ||
-              norm.includes('/src/pages/AccountPage')
+              norm.includes('/src/pages/AccountPage') ||
+              norm.includes('/src/pages/InstallPwaPage') ||
+              norm.includes('/src/pages/AuthConfirmPage')
             ) {
               return 'feature-account';
             }

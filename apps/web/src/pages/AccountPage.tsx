@@ -15,9 +15,11 @@ import {
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { useOptionalAdminUsers } from '../features/admin-users/api-admin-users-client';
 
 export function AccountPage() {
   const { state, changePassword, signOut } = useAuth();
+  const adminUsers = useOptionalAdminUsers();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +34,15 @@ export function AccountPage() {
     setSuccess(null);
     setSubmitting(true);
     try {
+      if (adminUsers?.checkNewPassword) {
+        const check = await adminUsers.checkNewPassword(newPassword);
+        if (!check.allowed) {
+          setError(
+            check.message ?? 'Mật khẩu mới không được trùng với mật khẩu mặc định của hệ thống.',
+          );
+          return;
+        }
+      }
       const result = await changePassword(newPassword, confirmPassword);
       if (!result.ok) {
         setError(result.error);

@@ -8,10 +8,74 @@ export type ContractType = 'full_time' | 'part_time' | 'probation' | 'seasonal';
 export type PayType = 'hourly' | 'monthly';
 export type AccountStatus =
   | 'active'
+  | 'pending_approval'
   | 'suspended'
   | 'locked'
   | 'offboarded'
   | 'pending_activation';
+
+export type PermissionTemplate = 'standard' | 'cashier' | 'barista' | 'shift_lead' | 'custom';
+export type ApprovalStatus = 'approved' | 'pending' | 'rejected';
+export type InviteStatus = 'queued' | 'sent' | 'failed' | 'accepted' | 'expired';
+
+export interface AppSettingsSnapshot {
+  manager_create_requires_approval: boolean;
+  manager_daily_create_limit: number;
+  manager_monthly_create_limit: number;
+  manager_invite_daily_limit: number;
+  initial_password_expiry_days: number;
+  print_guide_include_password: boolean;
+  has_default_password: boolean;
+}
+
+export interface UpdateAppSettingsPayload {
+  manager_create_requires_approval?: boolean;
+  manager_daily_create_limit?: number;
+  manager_monthly_create_limit?: number;
+  manager_invite_daily_limit?: number;
+  initial_password_expiry_days?: number;
+  print_guide_include_password?: boolean;
+  default_new_user_password?: string;
+}
+
+export interface ManagerActionRequestItem {
+  id: string;
+  branch_id: string;
+  target_user_id: string;
+  requested_by: string;
+  action_kind: 'lock' | 'offboard';
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  resolution_note: string | null;
+  created_at: string;
+}
+
+export interface BulkImportRowPayload {
+  email: string;
+  full_name: string;
+  phone?: string;
+  job_title?: string;
+  role?: AppRole;
+  branch_id?: string;
+  permission_template?: PermissionTemplate;
+}
+
+export interface BulkImportResult {
+  total: number;
+  valid_count: number;
+  created_count: number;
+  dry_run: boolean;
+  errors: Array<{ row: number; email: string; message: string }>;
+}
+
+export interface AuditLogQuery {
+  actor?: string;
+  entity?: string;
+  action?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+}
 
 export interface UserContractSummary {
   id: string;
@@ -40,7 +104,12 @@ export interface AdminUserItem {
   branch_name: string | null;
   is_active: boolean;
   status?: AccountStatus;
+  approval_status?: ApprovalStatus;
+  created_by?: string | null;
+  permission_template?: PermissionTemplate;
+  invite_status?: InviteStatus | 'skipped' | null;
   must_change_password?: boolean;
+  initial_password_expires_at?: string | null;
   suspended_until?: string | null;
   suspend_reason?: string | null;
   locked_at?: string | null;
@@ -125,6 +194,9 @@ export interface CreateAdminUserPayload {
   role: AppRole;
   branch_id: string;
   must_change_password?: boolean;
+  initial_password_expires_days?: number;
+  activate_immediately?: boolean;
+  permission_template?: PermissionTemplate;
   contract?: ContractInput;
 }
 
@@ -148,6 +220,7 @@ export interface UpdateAdminUserPayload {
   branch_id?: string;
   is_active?: boolean;
   current_password?: string;
+  permission_template?: PermissionTemplate;
   contract?: ContractInput;
 }
 
@@ -209,6 +282,23 @@ export interface AdminUsersClient {
   offboardUser?(userId: string, reason?: string): Promise<void>;
   softDeleteUser?(userId: string, reason?: string): Promise<void>;
   hardDeleteUser?(userId: string, confirmEmail: string): Promise<void>;
+  approveUser?(userId: string): Promise<void>;
+  rejectUser?(userId: string, reason: string): Promise<void>;
+  requestManagerAction?(userId: string, actionKind: 'lock' | 'offboard', reason: string): Promise<void>;
+  listManagerActionRequests?(): Promise<ManagerActionRequestItem[]>;
+  resolveManagerActionRequest?(requestId: string, decision: 'approved' | 'rejected', note?: string): Promise<void>;
+  resendInvite?(userId: string): Promise<{ status: InviteStatus; sent_at: string }>;
+  bulkImportUsers?(
+    rows: BulkImportRowPayload[],
+    options: { dry_run: boolean; send_invites: boolean },
+  ): Promise<BulkImportResult>;
+  exportUsersCsv?(includeSensitive: boolean): Promise<string>;
+  getSettings?(): Promise<AppSettingsSnapshot>;
+  updateSettings?(patch: UpdateAppSettingsPayload): Promise<AppSettingsSnapshot>;
+  revealDefaultPassword?(): Promise<string | null>;
+  checkNewPassword?(newPassword: string): Promise<{ allowed: boolean; message?: string }>;
+  listAuditLogs?(query?: AuditLogQuery): Promise<AuditHistoryEntry[]>;
+  exportAuditLogsCsv?(query?: AuditLogQuery): Promise<string>;
 }
 
 export class AdminUsersApiError extends Error {
@@ -454,6 +544,137 @@ export function createApiAdminUsersClient(
         method: 'DELETE',
         body: JSON.stringify({ confirm_email: confirmEmail }),
       });
+    },
+
+    async approveUser(userId: string): Promise<void> {
+      await request(`/admin/users/${userId}/approve`, { method: 'POST' });
+    },
+
+    async rejectUser(userId: string, reason: string): Promise<void> {
+      await request(`/admin/users/${userId}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+    },
+
+    async requestManagerAction(
+      userId: string,
+      actionKind: 'lock' | 'offboard',
+      reason: string,
+    ): Promise<void> {
+      await request(`/admin/users/${userId}/request-action`, {
+        method: 'POST',
+        body: JSON.stringify({ action_kind: actionKind, reason }),
+      });
+    },
+
+    async listManagerActionRequests(): Promise<ManagerActionRequestItem[]> {
+      const res = await request<{ requests: ManagerActionRequestItem[] }>('/admin/users/action-requests');
+      return res.requests ?? [];
+    },
+
+    async resolveManagerActionRequest(
+      requestId: string,
+      decision: 'approved' | 'rejected',
+      note?: string,
+    ): Promise<void> {
+      await request(`/admin/users/action-requests/${requestId}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ decision, ...(note ? { note } : {}) }),
+      });
+    },
+
+    async resendInvite(userId: string): Promise<{ status: InviteStatus; sent_at: string }> {
+      return request<{ status: InviteStatus; sent_at: string }>(`/admin/users/${userId}/resend-invite`, {
+        method: 'POST',
+      });
+    },
+
+    async bulkImportUsers(
+      rows: BulkImportRowPayload[],
+      options: { dry_run: boolean; send_invites: boolean },
+    ): Promise<BulkImportResult> {
+      return request<BulkImportResult>('/admin/users/import', {
+        method: 'POST',
+        body: JSON.stringify({ rows, ...options }),
+      });
+    },
+
+    async exportUsersCsv(includeSensitive: boolean): Promise<string> {
+      const token = await getToken();
+      const res = await fetch(
+        `${baseUrl}/admin/users/export?include_sensitive=${includeSensitive ? 'true' : 'false'}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!res.ok) {
+        throw new AdminUsersApiError(res.status, 'EXPORT_ERROR', `HTTP ${res.status}`);
+      }
+      return res.text();
+    },
+
+    async getSettings(): Promise<AppSettingsSnapshot> {
+      const res = await request<{ settings: AppSettingsSnapshot }>('/admin/settings');
+      return res.settings;
+    },
+
+    async updateSettings(patch: UpdateAppSettingsPayload): Promise<AppSettingsSnapshot> {
+      const res = await request<{ settings: AppSettingsSnapshot }>('/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      return res.settings;
+    },
+
+    async revealDefaultPassword(): Promise<string | null> {
+      const res = await request<{ default_new_user_password: string | null }>(
+        '/admin/settings/reveal-default-password',
+        { method: 'POST' },
+      );
+      return res.default_new_user_password;
+    },
+
+    async checkNewPassword(newPassword: string): Promise<{ allowed: boolean; message?: string }> {
+      try {
+        await request<{ allowed: boolean }>('/auth/check-new-password', {
+          method: 'POST',
+          body: JSON.stringify({ new_password: newPassword }),
+        });
+        return { allowed: true };
+      } catch (err) {
+        if (err instanceof AdminUsersApiError && err.code === 'PASSWORD_MATCHES_DEFAULT') {
+          return { allowed: false, message: err.message };
+        }
+        return { allowed: true };
+      }
+    },
+
+    async listAuditLogs(query?: AuditLogQuery): Promise<AuditHistoryEntry[]> {
+      const params = new URLSearchParams();
+      if (query?.actor) params.set('actor', query.actor);
+      if (query?.entity) params.set('entity', query.entity);
+      if (query?.action) params.set('action', query.action);
+      if (query?.from) params.set('from', query.from);
+      if (query?.to) params.set('to', query.to);
+      if (query?.limit) params.set('limit', String(query.limit));
+      const qs = params.toString();
+      const res = await request<{ logs: AuditHistoryEntry[] }>(`/admin/audit${qs ? `?${qs}` : ''}`);
+      return res.logs ?? [];
+    },
+
+    async exportAuditLogsCsv(query?: AuditLogQuery): Promise<string> {
+      const token = await getToken();
+      const params = new URLSearchParams({ format: 'csv' });
+      if (query?.entity) params.set('entity', query.entity);
+      if (query?.action) params.set('action', query.action);
+      if (query?.from) params.set('from', query.from);
+      if (query?.to) params.set('to', query.to);
+      const res = await fetch(`${baseUrl}/admin/audit?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        throw new AdminUsersApiError(res.status, 'EXPORT_ERROR', `HTTP ${res.status}`);
+      }
+      return res.text();
     },
   };
 }

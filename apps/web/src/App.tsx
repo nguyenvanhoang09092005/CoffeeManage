@@ -31,6 +31,10 @@ const MfaPage = lazy(() => import('./pages/MfaPage'));
 const AccountPage = lazy(() => import('./pages/AccountPage'));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
 const AdminBranchesPage = lazy(() => import('./pages/AdminBranchesPage'));
+const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
+const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'));
+const InstallPwaPage = lazy(() => import('./pages/InstallPwaPage'));
+const AuthConfirmPage = lazy(() => import('./pages/AuthConfirmPage'));
 const OrderPage = lazy(() => import('./pages/OrderPage'));
 const KdsPage = lazy(() => import('./pages/KdsPage'));
 const CashierPage = lazy(() => import('./pages/CashierPage'));
@@ -105,6 +109,8 @@ export function AppShellRouter({
         <Route path="/" element={<RoleHomeRedirect />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/mfa" element={<MfaPage />} />
+        <Route path="/install" element={<InstallPwaPage />} />
+        <Route path="/auth/confirm" element={<AuthConfirmPage />} />
 
         <Route element={<RoleGuard allowedRoles={['staff', 'manager', 'admin']} />}>
           <Route element={<AuthenticatedShell appEnv={appEnv} />}>
@@ -137,6 +143,8 @@ export function AppShellRouter({
             <Route path="/admin/overview" element={<ReportsDashboardPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
             <Route path="/admin/branches" element={<AdminBranchesPage />} />
+            <Route path="/admin/settings" element={<AdminSettingsPage />} />
+            <Route path="/admin/audit" element={<AdminAuditPage />} />
             <Route path="/admin/payroll" element={<AdminPayrollPage />} />
             <Route path="/admin/reports" element={<ReportsDashboardPage />} />
             <Route path="/admin/privacy" element={<AdminPrivacyPage />} />

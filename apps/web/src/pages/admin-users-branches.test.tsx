@@ -135,7 +135,7 @@ describe('AdminUsersPage & AdminBranchesPage', () => {
     await screen.findByText('Tạo tài khoản');
   });
 
-  it('hides create button and sensitive info when viewed by manager', async () => {
+  it('shows manager staff-only create form (pending approval) without CCCD/salary fields', async () => {
     const client: AdminUsersClient = {
       listBranches: vi.fn(async () => sampleBranches),
       listUsers: vi.fn(async () => ({
@@ -167,7 +167,10 @@ describe('AdminUsersPage & AdminBranchesPage', () => {
     );
 
     await screen.findByText('Nguyễn Văn Pha Chế');
-    expect(screen.queryByRole('button', { name: /Thêm nhân viên/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Thêm nhân viên/i }));
+    await screen.findByText(/Thêm nhân viên mới \(Chờ Admin duyệt/i);
+    expect(screen.queryByPlaceholderText('079099012345')).toBeNull();
+    expect(screen.queryByPlaceholderText('Mức lương (VND)')).toBeNull();
   });
 
   it('renders AdminBranchesPage and creates a new branch', async () => {

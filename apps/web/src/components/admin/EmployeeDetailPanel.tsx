@@ -5,6 +5,7 @@ import {
   KeyRound,
   Lock,
   LogOut,
+  Mail,
   ShieldOff,
   Trash2,
   Unlock,
@@ -35,6 +36,7 @@ const ROLE_OPTIONS: AppRole[] = ['staff', 'manager', 'admin'];
 
 const STATUS_LABELS: Record<AccountStatus, string> = {
   active: 'Đang hoạt động',
+  pending_approval: 'Chờ duyệt',
   suspended: 'Tạm dừng',
   locked: 'Đã khóa',
   offboarded: 'Đã nghỉ việc',
@@ -104,7 +106,6 @@ export function EmployeeDetailPanel({
   const [notes, setNotes] = useState(user.notes ?? '');
   const [role, setRole] = useState<AppRole>(user.role);
   const [branchId, setBranchId] = useState(user.branch_id ?? '');
-  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
 
   // Optional contract update
   const [editContract, setEditContract] = useState(false);
@@ -118,22 +119,36 @@ export function EmployeeDetailPanel({
 
   // Lifecycle action dialogs
   const [actionMode, setActionMode] = useState<
-    null | 'suspend' | 'lock' | 'offboard' | 'soft_delete' | 'hard_delete'
+    null | 'suspend' | 'lock' | 'offboard' | 'soft_delete' | 'hard_delete' | 'req_lock' | 'req_offboard'
   >(null);
   const [actionReason, setActionReason] = useState('');
   const [suspendUntil, setSuspendUntil] = useState('');
   const [confirmEmail, setConfirmEmail] = useState('');
 
   const status: AccountStatus = user.status ?? (user.is_active ? 'active' : 'locked');
-  const roleChangingToAdmin = role === 'admin' && user.role !== 'admin';
+  const managerCanEditStaff = !isAdmin && !isSelf && user.role === 'staff';
 
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin && !managerCanEditStaff) return;
     setError(null);
 
-    if (roleChangingToAdmin && !adminConfirmPassword.trim()) {
-      setError('Vui lòng nhập mật khẩu hiện tại của bạn để cấp quyền Quản trị viên.');
+    if (!isAdmin) {
+      setBusy(true);
+      try {
+        await client.updateUserAccess(user.id, {
+          full_name: fullName.trim(),
+          phone: phone.trim() || null,
+          job_title: jobTitle.trim() || null,
+          hired_at: hiredAt || null,
+          notes: notes.trim() || null,
+        });
+        await onUpdated(`Đã cập nhật thông tin cơ bản của ${fullName.trim()}.`);
+      } catch (err) {
+        setError(translateAdminUserError(err));
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -173,11 +188,9 @@ export function EmployeeDetailPanel({
         notes: notes.trim() || null,
         ...(!isSelf ? { role } : {}),
         ...(branchId ? { branch_id: branchId } : {}),
-        ...(roleChangingToAdmin ? { current_password: adminConfirmPassword } : {}),
         ...(contractPayload ? { contract: contractPayload } : {}),
       });
       setCccd('');
-      setAdminConfirmPassword('');
       setEditContract(false);
       await onUpdated(`Đã cập nhật thông tin nhân sự ${fullName.trim()}.`);
     } catch (err) {
@@ -189,10 +202,24 @@ export function EmployeeDetailPanel({
 
   async function handleLifecycleConfirm(e: FormEvent) {
     e.preventDefault();
-    if (!actionMode || !isAdmin) return;
+    if (!actionMode) return;
     setError(null);
     setBusy(true);
     try {
+      if (actionMode === 'req_lock' || actionMode === 'req_offboard') {
+        if (actionReason.trim().length < 3) {
+          setError('Vui lòng nhập lý do đề nghị (tối thiểu 3 ký tự).');
+          setBusy(false);
+          return;
+        }
+        const kind = actionMode === 'req_lock' ? 'lock' : 'offboard';
+        await client.requestManagerAction?.(user.id, kind, actionReason.trim());
+        setActionMode(null);
+        await onUpdated(
+          `Đã gửi đề nghị ${kind === 'lock' ? 'khóa tài khoản' : 'nghỉ việc'} cho Admin duyệt.`,
+        );
+        return;
+      }
       if (actionMode === 'suspend') {
         if (actionReason.trim().length < 3) {
           setError('Vui lòng nhập lý do tạm dừng (tối thiểu 3 ký tự).');
@@ -370,7 +397,7 @@ export function EmployeeDetailPanel({
                 <Input
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  disabled={!isAdmin || busy}
+                  disabled={(!isAdmin && !managerCanEditStaff) || busy}
                   required
                 />
               </label>
@@ -379,39 +406,43 @@ export function EmployeeDetailPanel({
                 <Input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  disabled={!isAdmin || busy}
+                  disabled={(!isAdmin && !managerCanEditStaff) || busy}
                   placeholder="0901234567"
                 />
               </label>
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Ngày sinh</span>
-                <Input
-                  type="date"
-                  value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
-                  disabled={!isAdmin || busy}
-                />
-              </label>
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Giới tính</span>
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value as '' | Gender)}
-                  disabled={!isAdmin || busy}
-                  className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm disabled:opacity-60"
-                >
-                  <option value="">Chưa cập nhật</option>
-                  <option value="male">Nam</option>
-                  <option value="female">Nữ</option>
-                  <option value="other">Khác</option>
-                </select>
-              </label>
+              {isAdmin ? (
+                <>
+                  <label className="space-y-1 text-sm">
+                    <span className="font-medium">Ngày sinh</span>
+                    <Input
+                      type="date"
+                      value={dateOfBirth}
+                      onChange={(e) => setDateOfBirth(e.target.value)}
+                      disabled={busy}
+                    />
+                  </label>
+                  <label className="space-y-1 text-sm">
+                    <span className="font-medium">Giới tính</span>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value as '' | Gender)}
+                      disabled={busy}
+                      className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm disabled:opacity-60"
+                    >
+                      <option value="">Chưa cập nhật</option>
+                      <option value="male">Nam</option>
+                      <option value="female">Nữ</option>
+                      <option value="other">Khác</option>
+                    </select>
+                  </label>
+                </>
+              ) : null}
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Chức danh</span>
                 <Input
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
-                  disabled={!isAdmin || busy}
+                  disabled={(!isAdmin && !managerCanEditStaff) || busy}
                   placeholder="Pha chế / Phục vụ / Quản lý ca"
                 />
               </label>
@@ -421,26 +452,39 @@ export function EmployeeDetailPanel({
                   type="date"
                   value={hiredAt}
                   onChange={(e) => setHiredAt(e.target.value)}
-                  disabled={!isAdmin || busy}
+                  disabled={(!isAdmin && !managerCanEditStaff) || busy}
                 />
               </label>
-              <label className="space-y-1 text-sm sm:col-span-2">
-                <span className="font-medium">Địa chỉ</span>
-                <Input
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  disabled={!isAdmin || busy}
-                />
-              </label>
-              <label className="space-y-1 text-sm sm:col-span-2">
-                <span className="font-medium">Người liên hệ khẩn cấp</span>
-                <Input
-                  value={emergencyContact}
-                  onChange={(e) => setEmergencyContact(e.target.value)}
-                  disabled={!isAdmin || busy}
-                  placeholder="Họ tên - SĐT - Quan hệ"
-                />
-              </label>
+              {isAdmin ? (
+                <>
+                  <label className="space-y-1 text-sm sm:col-span-2">
+                    <span className="font-medium">Địa chỉ</span>
+                    <Input
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      disabled={busy}
+                    />
+                  </label>
+                  <label className="space-y-1 text-sm sm:col-span-2">
+                    <span className="font-medium">Người liên hệ khẩn cấp</span>
+                    <Input
+                      value={emergencyContact}
+                      onChange={(e) => setEmergencyContact(e.target.value)}
+                      disabled={busy}
+                      placeholder="Họ tên - SĐT - Quan hệ"
+                    />
+                  </label>
+                </>
+              ) : (
+                <label className="space-y-1 text-sm sm:col-span-2">
+                  <span className="font-medium">Ghi chú</span>
+                  <Input
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    disabled={!managerCanEditStaff || busy}
+                  />
+                </label>
+              )}
 
               {isAdmin ? (
                 <>
@@ -494,21 +538,6 @@ export function EmployeeDetailPanel({
                       disabled={busy}
                     />
                   </label>
-
-                  {roleChangingToAdmin ? (
-                    <label className="space-y-1 text-sm sm:col-span-2">
-                      <span className="font-medium text-destructive">
-                        Nhập lại mật khẩu hiện tại của bạn để cấp quyền Quản trị viên *
-                      </span>
-                      <Input
-                        type="password"
-                        value={adminConfirmPassword}
-                        onChange={(e) => setAdminConfirmPassword(e.target.value)}
-                        autoComplete="current-password"
-                        required
-                      />
-                    </label>
-                  ) : null}
 
                   <div className="rounded-lg border border-border p-3 sm:col-span-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -573,14 +602,79 @@ export function EmployeeDetailPanel({
                     </Button>
                   </div>
                 </>
+              ) : managerCanEditStaff ? (
+                <div className="flex justify-end sm:col-span-2">
+                  <Button type="submit" disabled={busy}>
+                    {busy ? 'Đang lưu...' : 'Lưu thông tin cơ bản'}
+                  </Button>
+                </div>
               ) : null}
             </form>
 
-            {isAdmin && !isSelf ? (
+            {(isAdmin || managerCanEditStaff) && !isSelf ? (
               <div className="space-y-3 border-t border-border pt-4">
                 <h3 className="text-sm font-semibold">Thao tác vòng đời &amp; Bảo mật tài khoản</h3>
                 <div className="flex flex-wrap gap-2">
-                  {user.is_active ? (
+                  {client.resendInvite ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() =>
+                        void runQuickAction(
+                          async () => {
+                            await client.resendInvite!(user.id);
+                          },
+                          `Đã gửi lại email mời kích hoạt cho ${user.full_name}.`,
+                        )
+                      }
+                    >
+                      <Mail className="h-4 w-4" aria-hidden="true" /> Gửi lại lời mời
+                    </Button>
+                  ) : null}
+
+                  {!isAdmin && managerCanEditStaff ? (
+                    <>
+                      {user.is_active ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            setActionMode('suspend');
+                            setActionReason('');
+                            setSuspendUntil('');
+                          }}
+                        >
+                          <UserMinus className="h-4 w-4" aria-hidden="true" /> Tạm dừng
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setActionMode('req_lock');
+                          setActionReason('');
+                        }}
+                      >
+                        Đề nghị khóa (gửi Admin)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setActionMode('req_offboard');
+                          setActionReason('');
+                        }}
+                      >
+                        Đề nghị nghỉ việc (gửi Admin)
+                      </Button>
+                    </>
+                  ) : null}
+
+                  {isAdmin && user.is_active ? (
                     <>
                       <Button
                         size="sm"
@@ -606,7 +700,9 @@ export function EmployeeDetailPanel({
                         <Lock className="h-4 w-4" aria-hidden="true" /> Khóa tài khoản
                       </Button>
                     </>
-                  ) : (
+                  ) : null}
+
+                  {isAdmin && !user.is_active ? (
                     <Button
                       size="sm"
                       variant="default"
@@ -620,94 +716,98 @@ export function EmployeeDetailPanel({
                     >
                       <Unlock className="h-4 w-4" aria-hidden="true" /> Mở khóa / Kích hoạt lại
                     </Button>
-                  )}
+                  ) : null}
 
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void handleResetPassword('temp_password')}
-                  >
-                    <KeyRound className="h-4 w-4" aria-hidden="true" /> Sinh mật khẩu tạm
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void handleResetPassword('email')}
-                  >
-                    Gửi email đặt lại MK
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => {
-                      if (window.confirm(`Buộc đăng xuất mọi thiết bị của ${user.full_name}?`)) {
-                        void runQuickAction(
-                          () => client.forceLogout!(user.id),
-                          `Đã thu hồi mọi phiên đăng nhập của ${user.full_name}.`,
-                        );
-                      }
-                    }}
-                  >
-                    <LogOut className="h-4 w-4" aria-hidden="true" /> Buộc đăng xuất
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Đặt lại MFA (xóa toàn bộ khóa TOTP) cho ${user.full_name}? Người này sẽ phải quét mã QR mới khi đăng nhập.`,
-                        )
-                      ) {
-                        void runQuickAction(
-                          async () => {
-                            await client.resetMfa!(user.id);
-                          },
-                          `Đã đặt lại MFA của ${user.full_name}.`,
-                        );
-                      }
-                    }}
-                  >
-                    <ShieldOff className="h-4 w-4" aria-hidden="true" /> Reset MFA
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => {
-                      setActionMode('offboard');
-                      setActionReason('');
-                    }}
-                  >
-                    <UserX className="h-4 w-4" aria-hidden="true" /> Nghỉ việc
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    disabled={busy}
-                    onClick={() => {
-                      setActionMode('soft_delete');
-                      setActionReason('');
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" /> Xóa mềm
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    className="text-destructive"
-                    onClick={() => {
-                      setActionMode('hard_delete');
-                      setConfirmEmail('');
-                    }}
-                  >
-                    Xóa vĩnh viễn
-                  </Button>
+                  {isAdmin ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void handleResetPassword('temp_password')}
+                      >
+                        <KeyRound className="h-4 w-4" aria-hidden="true" /> Sinh mật khẩu tạm
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void handleResetPassword('email')}
+                      >
+                        Gửi email đặt lại MK
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          if (window.confirm(`Buộc đăng xuất mọi thiết bị của ${user.full_name}?`)) {
+                            void runQuickAction(
+                              () => client.forceLogout!(user.id),
+                              `Đã thu hồi mọi phiên đăng nhập của ${user.full_name}.`,
+                            );
+                          }
+                        }}
+                      >
+                        <LogOut className="h-4 w-4" aria-hidden="true" /> Buộc đăng xuất
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Đặt lại MFA (xóa toàn bộ khóa TOTP) cho ${user.full_name}? Người này sẽ phải quét mã QR mới khi đăng nhập.`,
+                            )
+                          ) {
+                            void runQuickAction(
+                              async () => {
+                                await client.resetMfa!(user.id);
+                              },
+                              `Đã đặt lại MFA của ${user.full_name}.`,
+                            );
+                          }
+                        }}
+                      >
+                        <ShieldOff className="h-4 w-4" aria-hidden="true" /> Reset MFA
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setActionMode('offboard');
+                          setActionReason('');
+                        }}
+                      >
+                        <UserX className="h-4 w-4" aria-hidden="true" /> Nghỉ việc
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={busy}
+                        onClick={() => {
+                          setActionMode('soft_delete');
+                          setActionReason('');
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" /> Xóa mềm
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        className="text-destructive"
+                        onClick={() => {
+                          setActionMode('hard_delete');
+                          setConfirmEmail('');
+                        }}
+                      >
+                        Xóa vĩnh viễn
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
 
                 {actionMode ? (
@@ -717,6 +817,8 @@ export function EmployeeDetailPanel({
                   >
                     <p className="text-sm font-semibold">
                       {actionMode === 'suspend' && 'Xác nhận tạm dừng tài khoản'}
+                      {actionMode === 'req_lock' && 'Gửi đề nghị khóa tài khoản lên Admin'}
+                      {actionMode === 'req_offboard' && 'Gửi đề nghị nghỉ việc lên Admin'}
                       {actionMode === 'lock' && 'Xác nhận khóa tài khoản & thu hồi phiên'}
                       {actionMode === 'offboard' &&
                         'Xác nhận nghỉ việc (thu hồi thiết bị chấm công & phiên, giữ lịch sử)'}
