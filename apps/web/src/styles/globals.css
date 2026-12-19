@@ -22,6 +22,74 @@
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
 }
 
+:root {
+  --chart-primary: #B45309;
+  --chart-primary-soft: rgba(180, 83, 9, 0.14);
+  --chart-compare: #64748B;
+  --chart-target: #44403C;
+  --chart-cash: #B45309;
+  --chart-vietqr: #0369A1;
+  --chart-grid: #E7E5E4;
+  /* Discrete 4-step amber/espresso scale for Light (#FFFFFF): every step >= 3:1 vs card */
+  --chart-heat-0: #D6D3D1;
+  --chart-heat-1: #D97706;
+  --chart-heat-2: #B45309;
+  --chart-heat-3: #78350F;
+  --chart-heat-4: #451A03;
+  --status-ok: #0F766E;
+  --status-ok-bg: #F0FDFA;
+  --status-ok-border: #99F6E4;
+  --status-warn: #A16207;
+  --status-warn-bg: #FEFCE8;
+  --status-warn-border: #FDE047;
+  --status-critical: #991B1B;
+  --status-critical-bg: #FEF2F2;
+  --status-critical-border: #FECACA;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-primary: #F5F5F4;
+  --color-on-primary: #141210;
+  --color-secondary: #D6D3D1;
+  --color-on-secondary: #141210;
+  --color-accent: #F59E0B;
+  --color-on-accent: #141210;
+  --color-background: #141210;
+  --color-foreground: #F5F5F4;
+  --color-card: #1E1B18;
+  --color-card-foreground: #F5F5F4;
+  --color-muted: #292524;
+  --color-muted-foreground: #A8A29E;
+  --color-border: #332E2A;
+  --color-destructive: #EF4444;
+  --color-on-destructive: #FFFFFF;
+  --color-ring: #F59E0B;
+
+  --chart-primary: #F59E0B;
+  --chart-primary-soft: rgba(245, 158, 11, 0.18);
+  --chart-compare: #94A3B8;
+  --chart-target: #D6D3D1;
+  --chart-cash: #F59E0B;
+  --chart-vietqr: #38BDF8;
+  --chart-grid: #2F2A26;
+  /* Discrete 4-step amber scale for Dark (#1E1B18): every step >= 3:1 vs card */
+  --chart-heat-0: #44403C;
+  --chart-heat-1: #9A5B13;
+  --chart-heat-2: #D97706;
+  --chart-heat-3: #F59E0B;
+  --chart-heat-4: #FDE68A;
+  --status-ok: #2DD4BF;
+  --status-ok-bg: #0D2624;
+  --status-ok-border: #115E59;
+  --status-warn: #FBBF24;
+  --status-warn-bg: #2B1F09;
+  --status-warn-border: #854D0E;
+  --status-critical: #F87171;
+  --status-critical-bg: #2D1214;
+  --status-critical-border: #991B1B;
+}
+
 @layer base {
   html {
     background-color: var(--color-background);

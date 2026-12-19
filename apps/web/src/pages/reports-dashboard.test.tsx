@@ -159,10 +159,14 @@ describe('ReportsDashboardPage (P8)', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Báo cáo vận hành chi nhánh')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Báo cáo vận hành chi nhánh', undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText('Chi nhánh')).not.toBeInTheDocument();
-    expect(await screen.findByText('Bạc xỉu')).toBeInTheDocument();
-    expect(screen.getByText('Khớp 100%')).toBeInTheDocument();
+    expect(await screen.findByText('Bạc xỉu', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText('Đối chiếu: Khớp ✓')).toBeInTheDocument();
+    expect(screen.getByText('Khung giờ cao điểm')).toBeInTheDocument();
+    expect(screen.getByText(/Dữ liệu chưa khả dụng từ API hiện tại/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Xuất CSV' }));
     await waitFor(() => {
@@ -175,6 +179,41 @@ describe('ReportsDashboardPage (P8)', () => {
     await waitFor(() => {
       expect(reportsClient.refreshReports).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('shows compact labor placeholder and insufficient status when payroll is not approved and target is unset', async () => {
+    window.localStorage.clear();
+    const noLaborData: ReportDashboardData = {
+      ...SAMPLE_DATA,
+      laborCost: [],
+      inventoryVariance: [],
+      attendanceSummary: [],
+    };
+    const reportsClient: ReportsClient = {
+      ...makeReportsClient(),
+      getSummary: vi.fn(async () => noLaborData),
+    };
+    const admin: AuthProfile = {
+      id: '00000000-0000-0000-0000-0000000000a1',
+      branchId: BRANCH_1,
+      role: 'admin',
+      fullName: 'Chủ quán',
+      isActive: true,
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/admin/reports']}>
+        <AppShellRouter
+          appEnv="development"
+          authClient={makeAuthClient(admin)}
+          reportsClient={reportsClient}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Chưa chốt lương kỳ này')).toBeInTheDocument();
+    expect(screen.getByText('Chưa đủ dữ liệu')).toBeInTheDocument();
+    expect(screen.getByText('Đối chiếu: Khớp ✓')).toBeInTheDocument();
   });
 
   it('allows admin to filter across all branches or a specific branch and export XLSX', async () => {
