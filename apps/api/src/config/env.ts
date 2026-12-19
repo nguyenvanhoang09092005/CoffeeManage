@@ -74,10 +74,19 @@ const RawApiEnvSchema = z.object({
   ALLOWED_ORIGINS: z.string().optional(),
   TRUST_PROXY: z.string().optional(),
   SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_ANON_KEY: z.string().min(1).optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   CLOUDINARY_CLOUD_NAME: z.string().trim().min(1).max(120).optional(),
   CLOUDINARY_API_KEY: z.string().trim().min(1).max(120).optional(),
   CLOUDINARY_API_SECRET: z.string().trim().min(1).max(200).optional(),
+  DEFAULT_NEW_USER_PASSWORD: z.string().min(12).max(128).optional(),
+  WEB_BASE_URL: z.string().url().optional(),
+  APP_DOWNLOAD_URL: z.string().url().optional(),
+  SMTP_HOST: z.string().trim().min(1).max(200).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  SMTP_USER: z.string().trim().min(1).max(200).optional(),
+  SMTP_PASS: z.string().min(1).max(300).optional(),
+  SMTP_FROM: z.string().trim().min(3).max(200).optional(),
 });
 
 export interface ApiEnv {
@@ -87,10 +96,19 @@ export interface ApiEnv {
   allowedOrigins: string[];
   trustProxy: false | string[];
   supabaseUrl?: string;
+  supabaseAnonKey?: string;
   supabaseServiceRoleKey?: string;
   cloudinaryCloudName?: string;
   cloudinaryApiKey?: string;
   cloudinaryApiSecret?: string;
+  defaultNewUserPassword?: string;
+  webBaseUrl?: string;
+  appDownloadUrl?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUser?: string;
+  smtpPass?: string;
+  smtpFrom?: string;
 }
 
 export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
@@ -141,6 +159,7 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
     allowedOrigins,
     trustProxy,
     ...(parsed.SUPABASE_URL ? { supabaseUrl: parsed.SUPABASE_URL } : {}),
+    ...(parsed.SUPABASE_ANON_KEY ? { supabaseAnonKey: parsed.SUPABASE_ANON_KEY } : {}),
     ...(parsed.SUPABASE_SERVICE_ROLE_KEY
       ? { supabaseServiceRoleKey: parsed.SUPABASE_SERVICE_ROLE_KEY }
       : {}),
@@ -153,5 +172,15 @@ export function parseApiEnv(raw: Record<string, string | undefined>): ApiEnv {
     ...(parsed.CLOUDINARY_API_SECRET
       ? { cloudinaryApiSecret: parsed.CLOUDINARY_API_SECRET }
       : {}),
+    ...(parsed.DEFAULT_NEW_USER_PASSWORD
+      ? { defaultNewUserPassword: parsed.DEFAULT_NEW_USER_PASSWORD }
+      : {}),
+    ...(parsed.WEB_BASE_URL ? { webBaseUrl: parsed.WEB_BASE_URL } : {}),
+    ...(parsed.APP_DOWNLOAD_URL ? { appDownloadUrl: parsed.APP_DOWNLOAD_URL } : {}),
+    ...(parsed.SMTP_HOST ? { smtpHost: parsed.SMTP_HOST } : {}),
+    ...(parsed.SMTP_PORT ? { smtpPort: parsed.SMTP_PORT } : {}),
+    ...(parsed.SMTP_USER ? { smtpUser: parsed.SMTP_USER } : {}),
+    ...(parsed.SMTP_PASS ? { smtpPass: parsed.SMTP_PASS } : {}),
+    ...(parsed.SMTP_FROM ? { smtpFrom: parsed.SMTP_FROM } : {}),
   };
 }

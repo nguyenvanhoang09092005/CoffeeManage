@@ -264,34 +264,114 @@ describe('Admin Users Lifecycle, RBAC, IDOR & Last-Admin Guard', () => {
     expect(body.user.must_change_password).toBe(true);
   });
 
-  it('requires current_password verification when promoting user to admin', async () => {
+  it('allows admin to promote user to admin without re-entering password (G1) while enforcing AAL2', async () => {
     const { app } = setup();
 
-    const missingPw = await app.inject({
+    const aal1Res = await app.inject({
+      method: 'PATCH',
+      url: `/admin/users/${OTHER_USER_ID}`,
+      headers: { authorization: 'Bearer adminAal1' },
+      payload: { role: 'admin' },
+    });
+    expect(aal1Res.statusCode).toBe(403);
+    expect(aal1Res.json().error.code).toBe('MFA_AAL2_REQUIRED');
+
+    const okRes = await app.inject({
       method: 'PATCH',
       url: `/admin/users/${OTHER_USER_ID}`,
       headers: { authorization: 'Bearer admin' },
       payload: { role: 'admin' },
     });
-    expect(missingPw.statusCode).toBe(403);
-    expect(missingPw.json().error.code).toBe('ADMIN_ROLE_PASSWORD_REQUIRED');
+    expect(okRes.statusCode).toBe(200);
+  });
 
-    const wrongPw = await app.inject({
-      method: 'PATCH',
-      url: `/admin/users/${OTHER_USER_ID}`,
-      headers: { authorization: 'Bearer admin' },
-      payload: { role: 'admin', current_password: 'WrongPassword!' },
-    });
-    expect(wrongPw.statusCode).toBe(403);
-    expect(wrongPw.json().error.code).toBe('REAUTH_PASSWORD_INVALID');
+  it('enforces G1 permission matrix for manager create/import/lifecycle endpoints', async () => {
+    const bulkImportUsers = vi.fn(async (_actor, rows) => ({
+      total: rows.length,
+      valid_count: rows.length,
+      created_count: rows.length,
+      dry_run: false,
+      errors: [],
+    }));
+    const { app } = setup({ bulkImportUsers });
 
-    const okPw = await app.inject({
-      method: 'PATCH',
-      url: `/admin/users/${OTHER_USER_ID}`,
-      headers: { authorization: 'Bearer admin' },
-      payload: { role: 'admin', current_password: 'CorrectPass!123' },
+    // Manager creating manager role -> 403
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/admin/users',
+          headers: { authorization: 'Bearer manager' },
+          payload: {
+            email: 'badrole@quan.vn',
+            full_name: 'Bad Role',
+            role: 'manager',
+            branch_id: BRANCH_1,
+          },
+        })
+      ).statusCode,
+    ).toBe(403);
+
+    // Manager creating in another branch -> 403
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/admin/users',
+          headers: { authorization: 'Bearer manager' },
+          payload: {
+            email: 'badbranch@quan.vn',
+            full_name: 'Bad Branch',
+            role: 'staff',
+            branch_id: BRANCH_2,
+          },
+        })
+      ).statusCode,
+    ).toBe(403);
+
+    // Manager sending CCCD -> 403 FIELD_OUT_OF_SCOPE
+    const cccdRes = await app.inject({
+      method: 'POST',
+      url: '/admin/users',
+      headers: { authorization: 'Bearer manager' },
+      payload: {
+        email: 'badcccd@quan.vn',
+        full_name: 'Bad CCCD',
+        role: 'staff',
+        branch_id: BRANCH_1,
+        cccd: '079099012345',
+      },
     });
-    expect(okPw.statusCode).toBe(200);
+    expect(cccdRes.statusCode).toBe(403);
+    expect(cccdRes.json().error.code).toBe('FIELD_OUT_OF_SCOPE');
+
+    // Manager CSV > 20 rows -> 400 IMPORT_LIMIT_EXCEEDED
+    const rows21 = Array.from({ length: 21 }, (_, i) => ({
+      email: `nv${i}@quan.vn`,
+      full_name: `NV ${i}`,
+    }));
+    const mgrBulk = await app.inject({
+      method: 'POST',
+      url: '/admin/users/import',
+      headers: { authorization: 'Bearer manager' },
+      payload: { rows: rows21, dry_run: true },
+    });
+    expect(mgrBulk.statusCode).toBe(400);
+    expect(mgrBulk.json().error.code).toBe('IMPORT_LIMIT_EXCEEDED');
+
+    // Admin CSV 500 rows -> 200 OK
+    const rows500 = Array.from({ length: 500 }, (_, i) => ({
+      email: `a${i}@quan.vn`,
+      full_name: `A ${i}`,
+    }));
+    const adminBulk = await app.inject({
+      method: 'POST',
+      url: '/admin/users/import',
+      headers: { authorization: 'Bearer admin' },
+      payload: { rows: rows500, dry_run: false },
+    });
+    expect(adminBulk.statusCode).toBe(200);
+    expect(adminBulk.json().created_count).toBe(500);
   });
 
   it('handles full account lifecycle endpoints and blocks self/last-admin actions', async () => {

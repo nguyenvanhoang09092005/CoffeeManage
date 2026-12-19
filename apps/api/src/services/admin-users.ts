@@ -11,10 +11,15 @@ export type ContractType = 'full_time' | 'part_time' | 'probation' | 'seasonal';
 export type PayType = 'hourly' | 'monthly';
 export type AccountStatus =
   | 'active'
+  | 'pending_approval'
   | 'suspended'
   | 'locked'
   | 'offboarded'
   | 'pending_activation';
+
+export type PermissionTemplate = 'standard' | 'cashier' | 'barista' | 'shift_lead' | 'custom';
+export type ApprovalStatus = 'approved' | 'pending' | 'rejected';
+export type InviteStatus = 'queued' | 'sent' | 'failed' | 'accepted' | 'expired';
 
 export interface AuthActor {
   id: string;
@@ -55,6 +60,10 @@ export interface CreateUserInput {
   role: AppRole;
   branch_id: string;
   must_change_password?: boolean;
+  initial_password_expires_days?: number;
+  activate_immediately?: boolean;
+  permission_template?: PermissionTemplate;
+  custom_permissions?: Record<string, boolean>;
   contract?: ContractInput;
 }
 
@@ -65,8 +74,10 @@ export interface CreatedUser {
   role: AppRole;
   branch_id: string;
   is_active: boolean;
+  approval_status?: ApprovalStatus;
   must_change_password?: boolean;
   temporary_password?: string;
+  invite_status?: InviteStatus | 'skipped';
 }
 
 export interface UpdateUserAccessInput {
@@ -84,6 +95,8 @@ export interface UpdateUserAccessInput {
   branch_id?: string;
   is_active?: boolean;
   current_password?: string;
+  permission_template?: PermissionTemplate;
+  custom_permissions?: Record<string, boolean>;
   contract?: ContractInput;
 }
 
@@ -132,7 +145,12 @@ export interface AdminUserListItem {
   branch_name: string | null;
   is_active: boolean;
   status?: AccountStatus;
+  approval_status?: ApprovalStatus;
+  created_by?: string | null;
+  permission_template?: PermissionTemplate;
+  invite_status?: InviteStatus | null;
   must_change_password?: boolean;
+  initial_password_expires_at?: string | null;
   suspended_until?: string | null;
   suspend_reason?: string | null;
   locked_at?: string | null;
@@ -185,15 +203,67 @@ export interface ResetPasswordResult {
   sent?: boolean;
 }
 
+export interface ManagerActionRequestItem {
+  id: string;
+  branch_id: string;
+  target_user_id: string;
+  requested_by: string;
+  action_kind: 'lock' | 'offboard';
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  resolution_note: string | null;
+  created_at: string;
+}
+
+export interface BulkImportRowInput {
+  email: string;
+  full_name: string;
+  phone?: string | null;
+  job_title?: string | null;
+  role?: AppRole;
+  branch_id?: string;
+  permission_template?: PermissionTemplate;
+}
+
+export interface BulkImportResult {
+  total: number;
+  valid_count: number;
+  created_count: number;
+  dry_run: boolean;
+  errors: Array<{ row: number; email: string; message: string }>;
+}
+
 export interface AdminUserService {
   listUsers?(actor?: AuthActor, query?: ListUsersQuery): Promise<AdminUserListItem[] | ListUsersResult>;
   getUserDetail?(actor: AuthActor, userId: string): Promise<AdminUserDetail | null>;
+  getTargetAccessMeta?(userId: string): Promise<{ id: string; role: AppRole; branch_id: string | null; created_by: string | null } | null>;
   createUser(actor: AuthActor, input: CreateUserInput): Promise<CreatedUser>;
   updateUserAccess(
     actor: AuthActor,
     userId: string,
     patch: UpdateUserAccessInput,
   ): Promise<UpdatedUserAccess | null>;
+  approveUser?(actor: AuthActor, userId: string): Promise<void>;
+  rejectUser?(actor: AuthActor, userId: string, reason: string): Promise<void>;
+  requestManagerAction?(
+    actor: AuthActor,
+    userId: string,
+    actionKind: 'lock' | 'offboard',
+    reason: string,
+  ): Promise<ManagerActionRequestItem>;
+  listManagerActionRequests?(actor: AuthActor): Promise<ManagerActionRequestItem[]>;
+  resolveManagerActionRequest?(
+    actor: AuthActor,
+    requestId: string,
+    decision: 'approved' | 'rejected',
+    note?: string,
+  ): Promise<void>;
+  resendInvite?(actor: AuthActor, userId: string): Promise<{ status: InviteStatus; sent_at: string }>;
+  bulkImportUsers?(
+    actor: AuthActor,
+    rows: BulkImportRowInput[],
+    options: { dry_run: boolean; send_invites: boolean },
+  ): Promise<BulkImportResult>;
   suspendUser?(actor: AuthActor, userId: string, input: SuspendUserInput): Promise<void>;
   lockUser?(actor: AuthActor, userId: string, reason?: string): Promise<void>;
   unlockUser?(actor: AuthActor, userId: string): Promise<void>;
@@ -233,17 +303,27 @@ export class AdminUserDomainError extends Error {
 
 export function computeAccountStatus(row: {
   is_active: boolean;
+  approval_status?: ApprovalStatus | null;
   offboarded_at?: string | null;
   locked_at?: string | null;
   suspended_until?: string | null;
   suspend_reason?: string | null;
   must_change_password?: boolean;
+  initial_password_expires_at?: string | null;
   last_sign_in_at?: string | null;
 }): AccountStatus {
+  if (row.approval_status === 'pending') return 'pending_approval';
   if (row.offboarded_at) return 'offboarded';
   if (row.locked_at) return 'locked';
   if (!row.is_active && (row.suspended_until || row.suspend_reason)) return 'suspended';
   if (!row.is_active) return 'locked';
+  if (
+    row.must_change_password &&
+    row.initial_password_expires_at &&
+    new Date(row.initial_password_expires_at).getTime() <= Date.now()
+  ) {
+    return 'pending_activation';
+  }
   if (row.must_change_password && !row.last_sign_in_at) return 'pending_activation';
   return 'active';
 }
@@ -334,6 +414,10 @@ interface ProfileRow {
   hired_at?: string | null;
   notes?: string | null;
   must_change_password?: boolean;
+  initial_password_expires_at?: string | null;
+  approval_status?: ApprovalStatus;
+  created_by?: string | null;
+  permission_template?: PermissionTemplate;
   suspended_until?: string | null;
   suspend_reason?: string | null;
   locked_at?: string | null;
@@ -785,7 +869,7 @@ export function createSupabaseAdminClients(
       let profilesQuery = supabase
         .from('profiles')
         .select(
-          'id, full_name, phone, date_of_birth, gender, address, emergency_contact, job_title, hired_at, notes, role, branch_id, is_active, must_change_password, suspended_until, suspend_reason, locked_at, offboarded_at, deleted_at, created_at',
+          'id, full_name, phone, date_of_birth, gender, address, emergency_contact, job_title, hired_at, notes, role, branch_id, is_active, approval_status, created_by, permission_template, must_change_password, initial_password_expires_at, suspended_until, suspend_reason, locked_at, offboarded_at, deleted_at, created_at',
         )
         .is('deleted_at', null)
         .order('created_at', { ascending: false });
@@ -866,11 +950,13 @@ export function createSupabaseAdminClients(
         const authInfo = authMap.get(row.id);
         const status = computeAccountStatus({
           is_active: row.is_active,
+          approval_status: row.approval_status,
           offboarded_at: row.offboarded_at,
           locked_at: row.locked_at,
           suspended_until: row.suspended_until,
           suspend_reason: row.suspend_reason,
           must_change_password: row.must_change_password,
+          initial_password_expires_at: row.initial_password_expires_at,
           last_sign_in_at: authInfo?.lastSignInAt ?? null,
         });
         return {
@@ -891,7 +977,11 @@ export function createSupabaseAdminClients(
           branch_name: row.branch_id ? (branchMap.get(row.branch_id) ?? null) : null,
           is_active: row.is_active,
           status,
+          approval_status: row.approval_status ?? 'approved',
+          created_by: row.created_by ?? null,
+          permission_template: row.permission_template ?? 'standard',
           must_change_password: Boolean(row.must_change_password),
+          initial_password_expires_at: row.initial_password_expires_at ?? null,
           suspended_until: row.suspended_until ?? null,
           suspend_reason: row.suspend_reason ?? null,
           locked_at: row.locked_at ?? null,

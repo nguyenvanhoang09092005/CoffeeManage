@@ -6,13 +6,22 @@ import {
   type AuthActor,
   type AuthVerifier,
 } from '../services/admin-users.js';
+import {
+  assertActionAllowed,
+  assertCreateUserPayloadInScope,
+  assertManagerTargetStaffInBranch,
+  assertUpdateUserPayloadInScope,
+  getBulkImportLimit,
+} from '../services/user-permission-matrix.js';
 
 const RoleSchema = z.enum(['admin', 'manager', 'staff']);
 const GenderSchema = z.enum(['male', 'female', 'other']);
 const ContractTypeSchema = z.enum(['full_time', 'part_time', 'probation', 'seasonal']);
 const PayTypeSchema = z.enum(['hourly', 'monthly']);
+const PermissionTemplateSchema = z.enum(['standard', 'cashier', 'barista', 'shift_lead', 'custom']);
 const StatusSchema = z.enum([
   'active',
+  'pending_approval',
   'suspended',
   'locked',
   'offboarded',
@@ -61,6 +70,10 @@ const CreateUserBodySchema = z
     role: RoleSchema,
     branch_id: z.guid(),
     must_change_password: z.boolean().optional(),
+    initial_password_expires_days: z.number().int().min(0).max(90).optional(),
+    activate_immediately: z.boolean().optional(),
+    permission_template: PermissionTemplateSchema.optional(),
+    custom_permissions: z.record(z.string(), z.boolean()).optional(),
     contract: ContractInputSchema.optional(),
   })
   .strict();
@@ -94,6 +107,8 @@ const UpdateUserAccessBodySchema = z
     branch_id: z.guid().optional(),
     is_active: z.boolean().optional(),
     current_password: z.string().min(1).max(128).optional(),
+    permission_template: PermissionTemplateSchema.optional(),
+    custom_permissions: z.record(z.string(), z.boolean()).optional(),
     contract: ContractInputSchema.optional(),
   })
   .strict()
@@ -134,6 +149,54 @@ const DeleteBodySchema = z
   })
   .strict()
   .optional();
+
+const RejectBodySchema = z
+  .object({
+    reason: z.string().trim().min(3).max(300),
+  })
+  .strict();
+
+const ManagerActionRequestBodySchema = z
+  .object({
+    action_kind: z.enum(['lock', 'offboard']),
+    reason: z.string().trim().min(3).max(300),
+  })
+  .strict();
+
+const ResolveActionRequestBodySchema = z
+  .object({
+    decision: z.enum(['approved', 'rejected']),
+    note: z.string().trim().max(300).optional(),
+  })
+  .strict();
+
+const BulkImportBodySchema = z
+  .object({
+    rows: z.array(
+      z.object({
+        email: z.string().trim().max(254),
+        full_name: z.string().trim().max(120),
+        phone: z.string().trim().max(20).nullable().optional(),
+        job_title: z.string().trim().max(100).nullable().optional(),
+        role: RoleSchema.optional(),
+        branch_id: z.guid().optional(),
+        permission_template: PermissionTemplateSchema.optional(),
+      }),
+    ).min(1).max(2000),
+    dry_run: z.boolean().default(false),
+    send_invites: z.boolean().default(true),
+  })
+  .strict();
+
+const ExportQuerySchema = z.object({
+  include_sensitive: z.enum(['true', 'false']).optional(),
+});
+
+function csvCell(value: unknown): string {
+  const s = value == null ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
 
 const REAUTH_MAX_AGE_SECONDS = 5 * 60;
 const CLOCK_SKEW_SECONDS = 60;
@@ -344,7 +407,9 @@ export function registerAdminUserRoutes(
     }
 
     clearAuthFailures(ipKey);
-    clearAuthFailures(actorKey);
+    if (actor.role === 'admin') {
+      clearAuthFailures(actorKey);
+    }
     actorMap.set(request, actor);
   }
 
@@ -353,6 +418,13 @@ export function registerAdminUserRoutes(
     reply: FastifyReply,
   ): Promise<void> {
     await verifyAccess(request, reply, { allowManager: false, requireRecentReauth: true });
+  }
+
+  async function requireManagerOrAdminAal2Write(
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<void> {
+    await verifyAccess(request, reply, { allowManager: true, requireRecentReauth: true });
   }
 
   async function requireManagerOrAdminAal2Read(
@@ -414,6 +486,153 @@ export function registerAdminUserRoutes(
     },
   );
 
+  // GET /admin/users/export — Export employee list CSV (admin + aal2 + audit)
+  app.get(
+    '/admin/users/export',
+    {
+      config: strictRateLimit,
+      preHandler: requireAdminAal2,
+    },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (!deps.adminUserService.listUsers) {
+        return reply.status(501).send({ error: { code: 'NOT_IMPLEMENTED', message: 'Export not configured' } });
+      }
+      const parsedQuery = ExportQuerySchema.safeParse(request.query ?? {});
+      const includeSensitive = parsedQuery.success && parsedQuery.data.include_sensitive === 'true';
+      const res = await deps.adminUserService.listUsers(actor, { page: 1, page_size: 100 });
+      const list = Array.isArray(res) ? res : res.users;
+      const headers = [
+        'id',
+        'full_name',
+        'email',
+        'phone',
+        'role',
+        'branch_name',
+        'status',
+        'job_title',
+        ...(includeSensitive ? ['cccd_masked', 'pay_type', 'base_rate_vnd'] : []),
+      ];
+      const csvRows = list.map((u) =>
+        [
+          u.id,
+          u.full_name,
+          u.email,
+          u.phone,
+          u.role,
+          u.branch_name,
+          u.status ?? (u.is_active ? 'active' : 'locked'),
+          u.job_title ?? '',
+          ...(includeSensitive
+            ? [
+                u.cccd_masked ?? '',
+                u.contract?.pay_type ?? '',
+                u.contract?.base_rate_vnd ?? '',
+              ]
+            : []),
+        ]
+          .map(csvCell)
+          .join(','),
+      );
+      return reply
+        .header('Content-Type', 'text/csv; charset=utf-8')
+        .header('Content-Disposition', 'attachment; filename="employees.csv"')
+        .status(200)
+        .send(`\uFEFF${[headers.map(csvCell).join(','), ...csvRows].join('\n')}`);
+    },
+  );
+
+  // GET /admin/users/action-requests — Pending lock/offboard requests from managers
+  app.get(
+    '/admin/users/action-requests',
+    {
+      config: readRateLimit,
+      preHandler: requireManagerOrAdminAal2Read,
+    },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (!deps.adminUserService.listManagerActionRequests) {
+        return reply.status(200).send({ requests: [] });
+      }
+      const requests = await deps.adminUserService.listManagerActionRequests(actor);
+      return reply.status(200).send({ requests });
+    },
+  );
+
+  // POST /admin/users/action-requests/:id/resolve — Admin approves/rejects manager request
+  app.post(
+    '/admin/users/action-requests/:id/resolve',
+    {
+      config: strictRateLimit,
+      preHandler: requireAdminAal2,
+    },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (!deps.adminUserService.resolveManagerActionRequest) {
+        return reply.status(501).send({ error: { code: 'NOT_IMPLEMENTED', message: 'Not configured' } });
+      }
+      const parsedParams = UserIdParamsSchema.safeParse(request.params);
+      const parsedBody = ResolveActionRequestBodySchema.safeParse(request.body);
+      if (!parsedParams.success || !parsedBody.success) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Invalid resolve payload' } });
+      }
+      try {
+        await deps.adminUserService.resolveManagerActionRequest(
+          actor,
+          parsedParams.data.id,
+          parsedBody.data.decision,
+          parsedBody.data.note,
+        );
+        return reply.status(200).send({ ok: true });
+      } catch (err) {
+        if (handleDomainError(reply, err)) return;
+        throw err;
+      }
+    },
+  );
+
+  // POST /admin/users/import — Bulk CSV/XLSX import (admin <= 2000 rows, manager <= 20 rows)
+  app.post(
+    '/admin/users/import',
+    {
+      config: strictRateLimit,
+      preHandler: requireManagerOrAdminAal2Write,
+    },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (!deps.adminUserService.bulkImportUsers) {
+        return reply.status(501).send({ error: { code: 'NOT_IMPLEMENTED', message: 'Bulk import not configured' } });
+      }
+      const parsed = BulkImportBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Invalid bulk import payload' } });
+      }
+      const maxRows = getBulkImportLimit(actor.role);
+      if (parsed.data.rows.length > maxRows) {
+        return reply.status(400).send({
+          error: {
+            code: 'IMPORT_LIMIT_EXCEEDED',
+            message: `Vai trò ${actor.role} chỉ được nhập tối đa ${maxRows} dòng/lần`,
+          },
+        });
+      }
+      try {
+        const result = await deps.adminUserService.bulkImportUsers(actor, parsed.data.rows, {
+          dry_run: parsed.data.dry_run,
+          send_invites: parsed.data.send_invites,
+        });
+        return reply.status(200).send(result);
+      } catch (err) {
+        if (handleDomainError(reply, err)) return;
+        throw err;
+      }
+    },
+  );
+
   // GET /admin/users/:id — User detail + audit history (admin) or branch-scoped read-only (manager)
   app.get(
     '/admin/users/:id',
@@ -454,12 +673,12 @@ export function registerAdminUserRoutes(
     },
   );
 
-  // POST /admin/users — Create user (admin + aal2 + reauth)
+  // POST /admin/users — Create user (admin unlimited; manager staff-only own branch via permission matrix)
   app.post(
     '/admin/users',
     {
       config: strictRateLimit,
-      preHandler: requireAdminAal2,
+      preHandler: requireManagerOrAdminAal2Write,
     },
     async (request, reply) => {
       const actor = actorMap.get(request);
@@ -467,6 +686,17 @@ export function registerAdminUserRoutes(
         return reply.status(401).send({
           error: { code: 'UNAUTHORIZED', message: 'Authentication required' },
         });
+      }
+
+      // G1: Check role & field scope BEFORE schema validation so out-of-scope fields ALWAYS return 403
+      if (request.body && typeof request.body === 'object' && !Array.isArray(request.body)) {
+        try {
+          assertCreateUserPayloadInScope(actor, request.body as Record<string, unknown>);
+        } catch (err) {
+          recordAuthFailure(getLockoutKey(request, actor), Date.now());
+          if (handleDomainError(reply, err)) return;
+          throw err;
+        }
       }
 
       const parsed = CreateUserBodySchema.safeParse(request.body);
@@ -494,12 +724,12 @@ export function registerAdminUserRoutes(
     },
   );
 
-  // PATCH /admin/users/:id — Update profile / role / branch / contract (admin + aal2 + reauth)
+  // PATCH /admin/users/:id — Update profile / role / branch / contract (G1 matrix enforced)
   app.patch(
     '/admin/users/:id',
     {
       config: strictRateLimit,
-      preHandler: requireAdminAal2,
+      preHandler: requireManagerOrAdminAal2Write,
     },
     async (request, reply) => {
       const actor = actorMap.get(request);
@@ -510,8 +740,41 @@ export function registerAdminUserRoutes(
       }
 
       const parsedParams = UserIdParamsSchema.safeParse(request.params);
+      if (!parsedParams.success) {
+        return reply.status(400).send({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid user id',
+          },
+        });
+      }
+
+      const targetId = parsedParams.data.id;
+
+      // G1: For manager, verify target is own-branch staff and payload has only allowed basic fields -> 403 otherwise
+      if (actor.role === 'manager') {
+        const meta = deps.adminUserService.getTargetAccessMeta
+          ? await deps.adminUserService.getTargetAccessMeta(targetId)
+          : null;
+        if (!meta) {
+          recordAuthFailure(getLockoutKey(request, actor), Date.now());
+          return reply.status(403).send({
+            error: { code: 'FORBIDDEN', message: 'Manager cannot modify this account' },
+          });
+        }
+        if (request.body && typeof request.body === 'object' && !Array.isArray(request.body)) {
+          try {
+            assertUpdateUserPayloadInScope(actor, request.body as Record<string, unknown>, meta);
+          } catch (err) {
+            recordAuthFailure(getLockoutKey(request, actor), Date.now());
+            if (handleDomainError(reply, err)) return;
+            throw err;
+          }
+        }
+      }
+
       const parsedBody = UpdateUserAccessBodySchema.safeParse(request.body);
-      if (!parsedParams.success || !parsedBody.success) {
+      if (!parsedBody.success) {
         return reply.status(400).send({
           error: {
             code: 'VALIDATION_ERROR',
@@ -520,7 +783,6 @@ export function registerAdminUserRoutes(
         });
       }
 
-      const targetId = parsedParams.data.id;
       const patch = parsedBody.data;
       if (
         targetId === actor.id &&
@@ -532,27 +794,6 @@ export function registerAdminUserRoutes(
             message: 'Admin cannot deactivate or demote their own account',
           },
         });
-      }
-
-      // Granting admin role requires re-entering current password when verifyPassword is configured
-      if (patch.role === 'admin' && deps.authVerifier.verifyPassword) {
-        if (!patch.current_password || !actor.email) {
-          return reply.status(403).send({
-            error: {
-              code: 'ADMIN_ROLE_PASSWORD_REQUIRED',
-              message: 'Phải nhập lại mật khẩu hiện tại của bạn để cấp quyền Quản trị viên',
-            },
-          });
-        }
-        const ok = await deps.authVerifier.verifyPassword(actor.email, patch.current_password);
-        if (!ok) {
-          return reply.status(403).send({
-            error: {
-              code: 'REAUTH_PASSWORD_INVALID',
-              message: 'Mật khẩu xác nhận không chính xác',
-            },
-          });
-        }
       }
 
       try {
@@ -573,10 +814,118 @@ export function registerAdminUserRoutes(
     },
   );
 
-  // POST /admin/users/:id/suspend
+  // POST /admin/users/:id/approve & /reject (Admin only)
+  app.post(
+    '/admin/users/:id/approve',
+    { config: strictRateLimit, preHandler: requireAdminAal2 },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (!deps.adminUserService.approveUser) {
+        return reply.status(501).send({ error: { code: 'NOT_IMPLEMENTED', message: 'Approve not configured' } });
+      }
+      const parsedParams = UserIdParamsSchema.safeParse(request.params);
+      if (!parsedParams.success) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Invalid user id' } });
+      }
+      try {
+        await deps.adminUserService.approveUser(actor, parsedParams.data.id);
+        return reply.status(200).send({ ok: true });
+      } catch (err) {
+        if (handleDomainError(reply, err)) return;
+        throw err;
+      }
+    },
+  );
+
+  app.post(
+    '/admin/users/:id/reject',
+    { config: strictRateLimit, preHandler: requireAdminAal2 },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (!deps.adminUserService.rejectUser) {
+        return reply.status(501).send({ error: { code: 'NOT_IMPLEMENTED', message: 'Reject not configured' } });
+      }
+      const parsedParams = UserIdParamsSchema.safeParse(request.params);
+      const parsedBody = RejectBodySchema.safeParse(request.body);
+      if (!parsedParams.success || !parsedBody.success) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Invalid reject payload' } });
+      }
+      try {
+        await deps.adminUserService.rejectUser(actor, parsedParams.data.id, parsedBody.data.reason);
+        return reply.status(200).send({ ok: true });
+      } catch (err) {
+        if (handleDomainError(reply, err)) return;
+        throw err;
+      }
+    },
+  );
+
+  // POST /admin/users/:id/request-action (Manager requests lock/offboard for own-branch staff)
+  app.post(
+    '/admin/users/:id/request-action',
+    { config: strictRateLimit, preHandler: requireManagerOrAdminAal2Write },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      try {
+        assertActionAllowed(actor, 'request_manager_action');
+      } catch (err) {
+        if (handleDomainError(reply, err)) return;
+        throw err;
+      }
+      if (!deps.adminUserService.requestManagerAction) {
+        return reply.status(501).send({ error: { code: 'NOT_IMPLEMENTED', message: 'Action requests not configured' } });
+      }
+      const parsedParams = UserIdParamsSchema.safeParse(request.params);
+      const parsedBody = ManagerActionRequestBodySchema.safeParse(request.body);
+      if (!parsedParams.success || !parsedBody.success) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Invalid request payload' } });
+      }
+      try {
+        const created = await deps.adminUserService.requestManagerAction(
+          actor,
+          parsedParams.data.id,
+          parsedBody.data.action_kind,
+          parsedBody.data.reason,
+        );
+        return reply.status(201).send({ request: created });
+      } catch (err) {
+        if (handleDomainError(reply, err)) return;
+        throw err;
+      }
+    },
+  );
+
+  // POST /admin/users/:id/resend-invite (Admin unlimited; Manager 5/day/user for own created users)
+  app.post(
+    '/admin/users/:id/resend-invite',
+    { config: strictRateLimit, preHandler: requireManagerOrAdminAal2Write },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (!deps.adminUserService.resendInvite) {
+        return reply.status(501).send({ error: { code: 'NOT_IMPLEMENTED', message: 'Invite resend not configured' } });
+      }
+      const parsedParams = UserIdParamsSchema.safeParse(request.params);
+      if (!parsedParams.success) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Invalid user id' } });
+      }
+      try {
+        const res = await deps.adminUserService.resendInvite(actor, parsedParams.data.id);
+        return reply.status(200).send(res);
+      } catch (err) {
+        if (handleDomainError(reply, err)) return;
+        throw err;
+      }
+    },
+  );
+
+  // POST /admin/users/:id/suspend (Admin or Manager on own-branch staff)
   app.post(
     '/admin/users/:id/suspend',
-    { config: strictRateLimit, preHandler: requireAdminAal2 },
+    { config: strictRateLimit, preHandler: requireManagerOrAdminAal2Write },
     async (request, reply) => {
       const actor = actorMap.get(request);
       if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
@@ -590,6 +939,20 @@ export function registerAdminUserRoutes(
       }
       if (parsedParams.data.id === actor.id) {
         return reply.status(400).send({ error: { code: 'SELF_LOCKOUT_FORBIDDEN', message: 'Cannot suspend own account' } });
+      }
+      if (actor.role === 'manager') {
+        const meta = deps.adminUserService.getTargetAccessMeta
+          ? await deps.adminUserService.getTargetAccessMeta(parsedParams.data.id)
+          : null;
+        if (!meta) {
+          return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Manager cannot suspend this account' } });
+        }
+        try {
+          assertManagerTargetStaffInBranch(actor, meta);
+        } catch (err) {
+          if (handleDomainError(reply, err)) return;
+          throw err;
+        }
       }
       try {
         await deps.adminUserService.suspendUser(actor, parsedParams.data.id, parsedBody.data);

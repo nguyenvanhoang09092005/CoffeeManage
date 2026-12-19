@@ -2,8 +2,10 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { createClient } from '@supabase/supabase-js';
 import type { ApiEnv } from './config/env.js';
 import { registerAdminBranchRoutes } from './routes/admin-branches.js';
+import { registerAdminSettingsRoutes } from './routes/admin-settings.js';
 import { registerAdminUserRoutes } from './routes/admin-users.js';
 import { registerMediaRoutes } from './routes/media.js';
 import { registerPayrollRoutes } from './routes/payroll.js';
@@ -21,6 +23,12 @@ import {
   createSupabaseAdminBranchService,
   type AdminBranchService,
 } from './services/admin-branches.js';
+import { attachExtendedAdminUserMethods } from './services/admin-users-extended.js';
+import {
+  createSupabaseAppSettingsService,
+  type AppSettingsService,
+} from './services/app-settings.js';
+import { createEmailProvider } from './services/email-provider.js';
 import {
   createSupabaseAdminClients,
   UpstreamAuthError,
@@ -37,6 +45,10 @@ export const LOG_REDACT_PATHS: string[] = [
   '*.*.password',
   '*.current_password',
   '*.temporary_password',
+  '*.default_new_user_password',
+  '*.defaultNewUserPassword',
+  '*.smtpPass',
+  '*.new_password',
   '*.token',
   '*.*.token',
   '*.access_token',
@@ -69,6 +81,7 @@ export interface BuildAppOptions {
   authVerifier?: AuthVerifier;
   adminUserService?: AdminUserService;
   adminBranchService?: AdminBranchService;
+  appSettingsService?: AppSettingsService;
   payrollService?: PayrollService;
   reportService?: ReportService;
   adminRateLimitMax?: number;
@@ -248,11 +261,17 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
   let authVerifier = options.authVerifier;
   let adminUserService = options.adminUserService;
   let adminBranchService = options.adminBranchService;
+  let appSettingsService = options.appSettingsService;
   let payrollService = options.payrollService;
   let reportService = options.reportService;
 
   if (
-    (!authVerifier || !adminUserService || !adminBranchService || !payrollService || !reportService) &&
+    (!authVerifier ||
+      !adminUserService ||
+      !adminBranchService ||
+      !appSettingsService ||
+      !payrollService ||
+      !reportService) &&
     config.supabaseUrl &&
     config.supabaseServiceRoleKey
   ) {
@@ -262,7 +281,33 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
       config.supabaseAnonKey,
     );
     authVerifier = authVerifier ?? clients.authVerifier;
-    adminUserService = adminUserService ?? clients.adminUserService;
+    appSettingsService =
+      appSettingsService ??
+      createSupabaseAppSettingsService(
+        config.supabaseUrl,
+        config.supabaseServiceRoleKey,
+        config.defaultNewUserPassword,
+      );
+    if (!adminUserService) {
+      const serviceClient = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const emailProvider = createEmailProvider({
+        smtpHost: config.smtpHost,
+        smtpPort: config.smtpPort,
+        smtpUser: config.smtpUser,
+        smtpPass: config.smtpPass,
+        smtpFrom: config.smtpFrom,
+      });
+      adminUserService = attachExtendedAdminUserMethods({
+        supabase: serviceClient,
+        baseService: clients.adminUserService,
+        appSettingsService,
+        emailProvider,
+        webBaseUrl: config.webBaseUrl ?? config.allowedOrigins[0] ?? 'http://localhost:5173',
+        appDownloadUrl: config.appDownloadUrl,
+      });
+    }
     adminBranchService =
       adminBranchService ??
       createSupabaseAdminBranchService(config.supabaseUrl, config.supabaseServiceRoleKey);
@@ -322,7 +367,19 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
       registerAdminBranchRoutes(scopedApp, {
         authVerifier: verifiedAuth,
         adminBranchService: verifiedBranchService,
-        rateLimitMax: options.adminRateLimitMax ?? 10,
+        rateLimitMax: options.adminRateLimitMax ?? 60,
+      });
+    });
+  }
+
+  if (authVerifier && appSettingsService) {
+    const verifiedAuth = authVerifier;
+    const verifiedSettings = appSettingsService;
+    app.register(async (scopedApp) => {
+      registerAdminSettingsRoutes(scopedApp, {
+        authVerifier: verifiedAuth,
+        appSettingsService: verifiedSettings,
+        rateLimitMax: options.adminRateLimitMax ?? 30,
       });
     });
   }
