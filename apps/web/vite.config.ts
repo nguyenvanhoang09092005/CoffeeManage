@@ -95,6 +95,7 @@ export default defineConfig(({ mode }) => {
       legalComments: 'none',
     },
     build: {
+      manifest: true,
       sourcemap: false,
       target: 'es2022',
       rollupOptions: {
@@ -122,7 +123,8 @@ export default defineConfig(({ mode }) => {
               norm.includes('supabase-inventory-client') ||
               norm.includes('supabase-privacy-client') ||
               norm.includes('/src/features/operations/offline-store') ||
-              norm.includes('/src/features/operations/invoice-provider')
+              norm.includes('/src/features/operations/invoice-provider') ||
+              norm.includes('/src/features/reports/types')
             ) {
               return 'app-core';
             }
@@ -130,11 +132,23 @@ export default defineConfig(({ mode }) => {
               norm.includes('/src/pages/PrivacyPage') ||
               norm.includes('/src/pages/AdminPrivacyPage') ||
               norm.includes('/src/pages/AdminPayrollPage') ||
-              norm.includes('/src/pages/StaffPayslipsPage') ||
-              norm.includes('/src/pages/ReportsDashboardPage') ||
-              norm.includes('/src/components/reports/')
+              norm.includes('/src/pages/StaffPayslipsPage')
             ) {
               return 'feature-admin';
+            }
+            if (
+              norm.includes('/src/pages/ReportsDashboardPage') ||
+              norm.includes('/src/features/reports/report-metrics')
+            ) {
+              return 'feature-reports';
+            }
+            if (
+              norm.includes('/src/components/reports/RevenueTrendChart') ||
+              norm.includes('/src/components/reports/PeakHoursChart') ||
+              norm.includes('/src/components/reports/TopItemsRankingChart') ||
+              norm.includes('/src/components/reports/ActionRequiredList')
+            ) {
+              return 'feature-reports-widgets';
             }
             if (
               norm.includes('/src/pages/LoginPage') ||
