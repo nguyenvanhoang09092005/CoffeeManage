@@ -3,6 +3,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiEnv } from './config/env.js';
+import { registerAdminBranchRoutes } from './routes/admin-branches.js';
 import { registerAdminUserRoutes } from './routes/admin-users.js';
 import { registerMediaRoutes } from './routes/media.js';
 import { registerPayrollRoutes } from './routes/payroll.js';
@@ -17,6 +18,10 @@ import {
   type PayrollService,
 } from './services/payroll.js';
 import {
+  createSupabaseAdminBranchService,
+  type AdminBranchService,
+} from './services/admin-branches.js';
+import {
   createSupabaseAdminClients,
   UpstreamAuthError,
   type AdminUserService,
@@ -27,8 +32,11 @@ export const LOG_REDACT_PATHS: string[] = [
   'req.headers.authorization',
   'req.headers.cookie',
   'req.body.password',
+  'req.body.current_password',
   '*.password',
   '*.*.password',
+  '*.current_password',
+  '*.temporary_password',
   '*.token',
   '*.*.token',
   '*.access_token',
@@ -60,6 +68,7 @@ export interface BuildAppOptions {
   loggerStream?: LogDestinationStream;
   authVerifier?: AuthVerifier;
   adminUserService?: AdminUserService;
+  adminBranchService?: AdminBranchService;
   payrollService?: PayrollService;
   reportService?: ReportService;
   adminRateLimitMax?: number;
@@ -238,26 +247,35 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
 
   let authVerifier = options.authVerifier;
   let adminUserService = options.adminUserService;
+  let adminBranchService = options.adminBranchService;
   let payrollService = options.payrollService;
   let reportService = options.reportService;
 
   if (
-    (!authVerifier || !adminUserService || !payrollService || !reportService) &&
+    (!authVerifier || !adminUserService || !adminBranchService || !payrollService || !reportService) &&
     config.supabaseUrl &&
     config.supabaseServiceRoleKey
   ) {
     const clients = createSupabaseAdminClients(
       config.supabaseUrl,
       config.supabaseServiceRoleKey,
+      config.supabaseAnonKey,
     );
     authVerifier = authVerifier ?? clients.authVerifier;
     adminUserService = adminUserService ?? clients.adminUserService;
+    adminBranchService =
+      adminBranchService ??
+      createSupabaseAdminBranchService(config.supabaseUrl, config.supabaseServiceRoleKey);
     payrollService =
       payrollService ??
       createSupabasePayrollService(config.supabaseUrl, config.supabaseServiceRoleKey);
     reportService =
       reportService ??
-      createSupabaseReportService(config.supabaseUrl, config.supabaseServiceRoleKey);
+      createSupabaseReportService(
+        config.supabaseUrl,
+        config.supabaseServiceRoleKey,
+        config.supabaseAnonKey,
+      );
   }
 
   if (authVerifier && reportService) {
@@ -292,6 +310,18 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
       registerAdminUserRoutes(scopedApp, {
         authVerifier: verifiedAuth,
         adminUserService: verifiedService,
+        rateLimitMax: options.adminRateLimitMax ?? 10,
+      });
+    });
+  }
+
+  if (authVerifier && adminBranchService) {
+    const verifiedAuth = authVerifier;
+    const verifiedBranchService = adminBranchService;
+    app.register(async (scopedApp) => {
+      registerAdminBranchRoutes(scopedApp, {
+        authVerifier: verifiedAuth,
+        adminBranchService: verifiedBranchService,
         rateLimitMax: options.adminRateLimitMax ?? 10,
       });
     });
