@@ -496,19 +496,15 @@ async function main() {
         assert(!advErr, `advance_order -> ${nextStatus} failed: ${advErr?.message}`);
       }
 
-      // Pay order #1 by cash
-      const { data: pay1, error: pay1Err } = await staffSess.client.rpc('record_payment', {
+      // Pay order #1 by cash via atomic pay_and_complete_order (0011)
+      const { data: pay1, error: pay1Err } = await staffSess.client.rpc('pay_and_complete_order', {
         p_order_id: o1a.id,
         p_method: 'cash',
         p_cash_tendered_vnd: 100000,
         p_cash_shift_id: cashShiftId,
+        p_idempotency_key: crypto.randomUUID(),
       });
-      assert(!pay1Err && pay1?.id, `Cash payment failed: ${pay1Err?.message}`);
-      const { error: paid1Err } = await staffSess.client.rpc('advance_order', {
-        p_order: o1a.id,
-        p_to: 'paid',
-      });
-      assert(!paid1Err, `advance_order -> paid failed: ${paid1Err?.message}`);
+      assert(!pay1Err && pay1?.payment?.id, `Cash payment failed: ${pay1Err?.message}`);
       paidOrderTotalVnd += o1a.total_vnd;
 
       // Order #2 paid by bank transfer
@@ -521,14 +517,14 @@ async function main() {
       for (const s of ['preparing', 'ready', 'served']) {
         await staffSess.client.rpc('advance_order', { p_order: o2.id, p_to: s });
       }
-      const { data: pay2, error: pay2Err } = await staffSess.client.rpc('record_payment', {
+      const { data: pay2, error: pay2Err } = await staffSess.client.rpc('pay_and_complete_order', {
         p_order_id: o2.id,
         p_method: 'vietqr',
         p_transfer_ref: `e2e_TX_${fx.suffix}`,
         p_cash_shift_id: cashShiftId,
+        p_idempotency_key: crypto.randomUUID(),
       });
-      assert(!pay2Err && pay2?.id, `Transfer payment failed: ${pay2Err?.message}`);
-      await staffSess.client.rpc('advance_order', { p_order: o2.id, p_to: 'paid' });
+      assert(!pay2Err && pay2?.payment?.id, `Transfer payment failed: ${pay2Err?.message}`);
       paidOrderTotalVnd += o2.total_vnd;
 
       // Order #3 void: staff rejected, manager without reason rejected, manager with reason succeeds
@@ -778,7 +774,7 @@ async function main() {
       });
       assert(!recvErr, `receive_goods failed: ${recvErr?.message}`);
 
-      // Prepare 2 orders (1 cup each = 20g each) and race advancing both to 'paid' simultaneously!
+      // Prepare 2 orders (1 cup each = 20g each) and race paying both simultaneously (0011 + 0014 shortage)!
       const prepOrder = async (label) => {
         const { data: ord } = await staffSess.client.rpc('submit_order', {
           p_client_key: crypto.randomUUID(),
@@ -788,40 +784,46 @@ async function main() {
         for (const s of ['preparing', 'ready', 'served']) {
           await staffSess.client.rpc('advance_order', { p_order: ord.id, p_to: s });
         }
-        await staffSess.client.rpc('record_payment', {
-          p_order_id: ord.id,
-          p_method: 'vietqr',
-          p_transfer_ref: `e2e_inv_${label}`,
-        });
         return ord;
       };
       const ordA = await prepOrder('e2e_INV_A');
       const ordB = await prepOrder('e2e_INV_B');
 
       const [resA, resB] = await Promise.all([
-        staffSess.client.rpc('advance_order', { p_order: ordA.id, p_to: 'paid' }),
-        staffSess.client.rpc('advance_order', { p_order: ordB.id, p_to: 'paid' }),
+        staffSess.client.rpc('pay_and_complete_order', {
+          p_order_id: ordA.id,
+          p_method: 'vietqr',
+          p_transfer_ref: 'e2e_inv_A',
+          p_idempotency_key: crypto.randomUUID(),
+        }),
+        staffSess.client.rpc('pay_and_complete_order', {
+          p_order_id: ordB.id,
+          p_method: 'vietqr',
+          p_transfer_ref: 'e2e_inv_B',
+          p_idempotency_key: crypto.randomUUID(),
+        }),
       ]);
-      const successes = [resA, resB].filter((r) => !r.error).length;
-      const failures = [resA, resB].filter((r) => Boolean(r.error)).length;
-      assert(successes === 1 && failures === 1, `Concurrent deduction expected 1 ok / 1 fail, got ${successes} ok / ${failures} fail`);
-      paidOrderTotalVnd += ordA.total_vnd;
+      assert(!resA.error && !resB.error, `Concurrent pay_and_complete_order failed: ${resA.error?.message || resB.error?.message}`);
+      paidOrderTotalVnd += ordA.total_vnd + ordB.total_vnd;
 
-      // Waste without reason rejected; valid waste 5g succeeds (leaving 10g)
+      // With 35g stock and 2x20g orders: stock floors at 0 (no negative) and 5g shortage is recorded in stock_shortages
+      const { data: shortages } = await adminDb
+        .from('stock_shortages')
+        .select('qty_shortage')
+        .eq('branch_id', fx.branch1.id)
+        .eq('item_id', invItem.id);
+      const totalShortage = (shortages || []).reduce((acc, s) => acc + Number(s.qty_shortage), 0);
+      assert(totalShortage === 5, `Expected 5g shortage in stock_shortages, got ${totalShortage}`);
+
+      // Waste without reason rejected
       const { error: emptyWasteErr } = await managerSess.client.rpc('record_waste', {
         p_item_id: invItem.id,
         p_qty_base: 5,
         p_reason: '   ',
       });
       assert(Boolean(emptyWasteErr), 'record_waste with empty reason was NOT rejected!');
-      const { error: wasteErr } = await managerSess.client.rpc('record_waste', {
-        p_item_id: invItem.id,
-        p_qty_base: 5,
-        p_reason: 'e2e_spill',
-      });
-      assert(!wasteErr, `Valid record_waste failed: ${wasteErr?.message}`);
 
-      // Verify stock_levels = 10 and equals sum(stock_movements.qty_delta)
+      // Verify stock_levels >= 0 and equals sum(stock_movements.qty_delta)
       const { data: level } = await adminDb
         .from('stock_levels')
         .select('qty_base')
@@ -834,9 +836,8 @@ async function main() {
         .eq('branch_id', fx.branch1.id)
         .eq('item_id', invItem.id);
       const ledgerSum = (movs || []).reduce((acc, m) => acc + Number(m.qty_delta), 0);
-      assert(Number(level.qty_base) === 10, `Expected stock_levels=10, got ${level.qty_base}`);
-      assert(ledgerSum === Number(level.qty_base), `Ledger sum ${ledgerSum} != stock_levels ${level.qty_base}`);
-      return `Received 35g, concurrent 2x20g -> 1 paid / 1 blocked, waste 5g -> stock=10g == ledger sum`;
+      assert(Number(level?.qty_base) === 0 && ledgerSum === 0, `Expected stock=0 and ledger=0, got stock=${level?.qty_base}, ledger=${ledgerSum}`);
+      return `FEFO deducted 35g (no negative stock), shortage=5g recorded, ledger=stock_levels=0`;
     });
 
     // =========================================================================
@@ -963,6 +964,156 @@ async function main() {
 
       return `Report=${reportSum} VND == payments, staff blocked, export AAL1=403 / AAL2=200`;
     });
+
+    // =========================================================================
+    // 9B. ADMIN USERS FULL LIFECYCLE (Phase ADMIN-COMPLETE)
+    // =========================================================================
+    await runCase(
+      'AdminUsers',
+      'Admin creates employee -> first login force password change -> role change -> suspend -> unlock -> lock -> soft delete + audit_log',
+      async () => {
+        // Check whether migration 0015 columns exist on live Supabase
+        const probe = await adminDb
+          .from('profiles')
+          .select('id, must_change_password, deleted_at')
+          .limit(1);
+        if (probe.error) {
+          return {
+            skip: true,
+            reason:
+              'Migration 0015 chưa áp dụng lên Supabase Cloud (cần áp dụng supabase/migrations/0015_admin_users_and_branches.sql)',
+          };
+        }
+
+        const empEmail = `e2e_lifecycle_${Date.now()}@e2e.local`;
+        const authHeader = {
+          Authorization: `Bearer ${adminSess.accessToken}`,
+          'Content-Type': 'application/json',
+        };
+
+        // 1. Admin creates employee (auto-generated temp password >=16 chars)
+        const createRes = await fetch('http://127.0.0.1:3001/admin/users', {
+          method: 'POST',
+          headers: authHeader,
+          body: JSON.stringify({
+            email: empEmail,
+            full_name: 'e2e_NhanVien_VongDoi',
+            phone: '0909888777',
+            cccd: '079099012345',
+            job_title: 'Pha chế',
+            role: 'staff',
+            branch_id: fx.branch1.id,
+            must_change_password: true,
+          }),
+        });
+        assert(createRes.status === 201, `Create employee failed: HTTP ${createRes.status}`);
+        const createdBody = await createRes.json();
+        const empId = createdBody.user?.id;
+        const tempPassword = createdBody.temporary_password;
+        assert(empId, 'Missing created employee id');
+        assert(typeof tempPassword === 'string' && tempPassword.length >= 16, 'Temp password must be >= 16 chars');
+
+        // Verify DB must_change_password = true
+        const { data: createdProf } = await adminDb
+          .from('profiles')
+          .select('id, role, is_active, must_change_password, deleted_at')
+          .eq('id', empId)
+          .single();
+        assert(createdProf?.must_change_password === true, 'Expected must_change_password = true in DB');
+
+        // 2. Employee first login -> change password -> clear flag
+        const empClient = createAnonClient();
+        const firstSignIn = await empClient.auth.signInWithPassword({
+          email: empEmail,
+          password: tempPassword,
+        });
+        assert(!firstSignIn.error && firstSignIn.data.session, `First login failed: ${firstSignIn.error?.message}`);
+        const newPassword = randomPassword('E2eNew');
+        const updPw = await empClient.auth.updateUser({ password: newPassword });
+        assert(!updPw.error, `Password change failed: ${updPw.error?.message}`);
+        const clearRes = await empClient.rpc('clear_must_change_password');
+        assert(!clearRes.error, `clear_must_change_password failed: ${clearRes.error?.message}`);
+
+        const { data: afterPwProf } = await adminDb
+          .from('profiles')
+          .select('must_change_password')
+          .eq('id', empId)
+          .single();
+        assert(afterPwProf?.must_change_password === false, 'Expected must_change_password = false after change');
+
+        // 3. Admin changes role staff -> manager
+        const roleRes = await fetch(`http://127.0.0.1:3001/admin/users/${empId}`, {
+          method: 'PATCH',
+          headers: authHeader,
+          body: JSON.stringify({ role: 'manager' }),
+        });
+        assert(roleRes.status === 200, `Role update failed: HTTP ${roleRes.status}`);
+        const { data: roleProf } = await adminDb.from('profiles').select('role').eq('id', empId).single();
+        assert(roleProf?.role === 'manager', `Expected role=manager, got ${roleProf?.role}`);
+
+        // 4. Admin suspends -> is_active = false
+        const suspendRes = await fetch(`http://127.0.0.1:3001/admin/users/${empId}/suspend`, {
+          method: 'POST',
+          headers: authHeader,
+          body: JSON.stringify({ reason: 'e2e suspend test' }),
+        });
+        assert(suspendRes.status === 200, `Suspend failed: HTTP ${suspendRes.status}`);
+        const { data: suspProf } = await adminDb
+          .from('profiles')
+          .select('is_active, suspend_reason')
+          .eq('id', empId)
+          .single();
+        assert(suspProf?.is_active === false, 'Expected is_active=false after suspend');
+
+        // 5. Admin unlocks -> is_active = true
+        const unlockRes = await fetch(`http://127.0.0.1:3001/admin/users/${empId}/unlock`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminSess.accessToken}` },
+        });
+        assert(unlockRes.status === 200, `Unlock failed: HTTP ${unlockRes.status}`);
+        const { data: unlProf } = await adminDb.from('profiles').select('is_active').eq('id', empId).single();
+        assert(unlProf?.is_active === true, 'Expected is_active=true after unlock');
+
+        // 6. Admin locks -> banned & cannot sign in
+        const lockRes = await fetch(`http://127.0.0.1:3001/admin/users/${empId}/lock`, {
+          method: 'POST',
+          headers: authHeader,
+          body: JSON.stringify({ reason: 'e2e lock test' }),
+        });
+        assert(lockRes.status === 200, `Lock failed: HTTP ${lockRes.status}`);
+        const lockedLogin = await createAnonClient().auth.signInWithPassword({
+          email: empEmail,
+          password: newPassword,
+        });
+        assert(Boolean(lockedLogin.error), 'Locked user should not be able to sign in');
+
+        // 7. Admin soft-deletes -> deleted_at set & audit_log verified (no raw password/CCCD)
+        const delRes = await fetch(`http://127.0.0.1:3001/admin/users/${empId}`, {
+          method: 'DELETE',
+          headers: authHeader,
+          body: JSON.stringify({ reason: 'e2e soft delete' }),
+        });
+        assert(delRes.status === 200, `Soft delete failed: HTTP ${delRes.status}`);
+        const { data: delProf } = await adminDb
+          .from('profiles')
+          .select('is_active, deleted_at')
+          .eq('id', empId)
+          .single();
+        assert(delProf?.is_active === false && Boolean(delProf?.deleted_at), 'Expected deleted_at set on soft delete');
+
+        const { data: empAudits } = await adminDb
+          .from('audit_log')
+          .select('action, old_data, new_data')
+          .eq('entity', 'profiles')
+          .eq('entity_id', empId);
+        assert((empAudits || []).length >= 5, `Expected >=5 audit rows for lifecycle, got ${empAudits?.length ?? 0}`);
+        const auditBlob = JSON.stringify(empAudits);
+        assert(!auditBlob.includes('079099012345'), 'Raw CCCD leaked into audit_log!');
+        assert(!auditBlob.includes(tempPassword), 'Temp password leaked into audit_log!');
+
+        return `Full lifecycle verified in DB + ${empAudits.length} audit rows (0 secret leaks)`;
+      },
+    );
 
     // =========================================================================
     // 10. AUDIT LOG

@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **AUD-001/002/003 + 0014 shortages hoàn tất** (`0011`–`0014` đã áp dụng lên dev, 302/302 unit test + DB & concurrency tests xanh); dừng chờ **AUD-005 (aal2)** khi người dùng báo "đã đăng ký TOTP admin"
-- **Task kế tiếp (đúng 1 việc):** Chờ người dùng báo "đã đăng ký TOTP admin" để triển khai AUD-005 (aal2); sau đó chuẩn bị Go-Live VPS thật (P9/P10)
+- Phase hiện tại: **ADMIN-COMPLETE hoàn tất** (`0015_admin_users_and_branches.sql` đã áp dụng lên Supabase thật + `rls_admin_users_branches.sql` PASS, 316/316 unit test + `check:bundle` 187.1 KB + `check:secrets` xanh, `test:live` **19 PASS / 0 FAIL / 0 SKIP**, `e2e_` = 0, tag `admin-done`)
+- **Task kế tiếp (đúng 1 việc):** Cấu hình SMTP Supabase cho mail đặt lại mật khẩu, bật Docker chạy `npm run test:db` toàn bộ migration, hoàn tất AUD-005 & chuẩn bị Go-Live VPS thật (P9/P10)
 - Cập nhật lần cuối: 2026-12-19
 - Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
 
@@ -21,6 +21,7 @@
 - [x] FIX-LOGIN + E2E-LIVE: sửa lỗi 422 MFA enroll + CSP env dir, `diagnose:live` 14/14 PASS, `test:live` 17 PASS / 0 FAIL / 1 SKIP, `docs/LIVE_TEST_REPORT.md` (`fixlogin-done`)
 - [x] FIX-CLEANUP: sửa `scripts/cleanup-e2e.mjs` theo schema thật (`item_id`), `SAVEPOINT` + `try/catch` từng bước, xác minh 9/9 trigger bật lại, dọn sạch `e2e_*` = 0, `test:live` **18 PASS / 0 FAIL / 0 SKIP** (`fixcleanup-done`)
 - [x] AUDIT-P0 (AUD-001/002/003 + 0014): áp dụng `0011`–`0014` lên dev, `pay_and_complete_order`, thu hồi `record_payment`, UI "Chưa mở ca két", `save_payroll_calculation` + chặn duyệt stale payslip + banner `legal_params_unverified`, `stock_shortages` + `resolve_stock_shortage` + cảnh báo dashboard Food cost (AUD-005 dừng chờ TOTP admin)
+- [x] ADMIN-COMPLETE (`admin-done`): `docs/ADMIN_AUDIT.md`, `0015_admin_users_and_branches.sql` (CCCD tách bảng `employee_sensitive_profiles` + trigger chống mất admin cuối + chống xóa chi nhánh có dữ liệu), `/admin/users` đủ vòng đời + buộc đổi MK lần đầu + tab audit + manager read-only `/manager/users`, `/admin/branches` CRUD, `/admin/payroll` tạo kỳ lương, xóa `ModulePlaceholderPage.tsx`, `test:live` 19 PASS / 0 FAIL / 0 SKIP
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).
