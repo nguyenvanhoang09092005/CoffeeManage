@@ -20,6 +20,7 @@ coverage/
 npm-debug.log*
 
 # Local tooling / OS files
+tmp/
 supabase/.temp/
 .github/modernize/**
 .DS_Store

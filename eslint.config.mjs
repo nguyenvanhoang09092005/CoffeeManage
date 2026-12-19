@@ -13,6 +13,7 @@ export default tseslint.config(
       '.github/modernize/**',
       '.lighthouseci/**',
       'graphify-out/**',
+      'tmp/**',
     ],
   },
   js.configs.recommended,
@@ -47,7 +48,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/api/**/*.ts', 'scripts/**/*.mjs', '*.cjs'],
+    files: ['apps/api/**/*.ts', 'scripts/**/*.mjs', 'tests/e2e-live/**/*.mjs', '*.cjs'],
     languageOptions: {
       globals: {
         ...globals.node,
@@ -64,7 +65,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'tests/e2e-live/**/*.mjs'],
     rules: {
       'no-console': 'off',
     },

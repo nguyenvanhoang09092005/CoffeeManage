@@ -31,6 +31,8 @@ export function createSharedSupabaseClient(
 }
 
 export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient {
+  let inFlightEnroll: Promise<TotpEnrollmentResult> | null = null;
+
   return {
     async getSession() {
       const { data, error } = await client.auth.getSession();
@@ -109,25 +111,49 @@ export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient
     },
 
     async enrollTotp(): Promise<TotpEnrollmentResult> {
-      const { data, error } = await client.auth.mfa.enroll({
-        factorType: 'totp',
-        friendlyName: 'Cafe ERP',
-      });
-
-      if (error || !data?.id || !data.totp?.qr_code || !data.totp?.secret) {
-        throw new Error('Không thể khởi tạo mã xác thực hai lớp.');
+      if (inFlightEnroll) {
+        return inFlightEnroll;
       }
 
-      const qrCode = data.totp.qr_code;
-      if (!qrCode.startsWith('data:image/')) {
-        throw new Error('Định dạng mã QR không hợp lệ.');
-      }
+      const enrollPromise = (async (): Promise<TotpEnrollmentResult> => {
+        const factorsRes = await client.auth.mfa.listFactors();
+        const staleUnverified = (factorsRes.data?.all ?? []).filter(
+          (factor) =>
+            factor.factor_type === 'totp' && factor.status === 'unverified',
+        );
+        for (const factor of staleUnverified) {
+          await client.auth.mfa.unenroll({ factorId: factor.id });
+        }
 
-      return {
-        factorId: data.id,
-        qrCode,
-        secret: data.totp.secret,
-      };
+        const { data, error } = await client.auth.mfa.enroll({
+          factorType: 'totp',
+          friendlyName: 'Cafe ERP',
+        });
+
+        if (error || !data?.id || !data.totp?.qr_code || !data.totp?.secret) {
+          throw new Error('Không thể khởi tạo mã xác thực hai lớp.');
+        }
+
+        const qrCode = data.totp.qr_code;
+        if (!qrCode.startsWith('data:image/')) {
+          throw new Error('Định dạng mã QR không hợp lệ.');
+        }
+
+        return {
+          factorId: data.id,
+          qrCode,
+          secret: data.totp.secret,
+        };
+      })();
+
+      inFlightEnroll = enrollPromise;
+      try {
+        return await enrollPromise;
+      } finally {
+        if (inFlightEnroll === enrollPromise) {
+          inFlightEnroll = null;
+        }
+      }
     },
 
     async verifyTotp(factorId: string, code: string) {

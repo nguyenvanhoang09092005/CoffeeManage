@@ -7,5 +7,7 @@ useDefault = true
 description = "Allow placeholder environment template and graphify SHA-256 stat cache hashes"
 paths = [
   '''^\.env\.example$''',
+  '''^deploy/env\.prod\.example$''',
+  '''^deploy/backup/rclone\.conf\.example$''',
   '''^graphify-out/cache/stat-index\.json$''',
 ]
