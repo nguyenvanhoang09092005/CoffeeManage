@@ -344,6 +344,25 @@ describe('P3 Cashier (cash + VietQR + cash shifts + 58/80mm receipt + mock invoi
     });
   });
 
+  it('AUD-002: shows "Chưa mở ca két" alert and disables cash submit when no cash shift is open, while allowing VietQR', async () => {
+    const state = createCashierMockState();
+    renderWithProviders(<CashierPage />, 'staff', state.client);
+
+    const alert = await screen.findByTestId('cash-shift-required-alert');
+    expect(alert.textContent).toMatch(/chưa mở ca két/i);
+
+    fireEvent.change(screen.getByLabelText(/tiền khách đưa/i), {
+      target: { value: '100000' },
+    });
+    const cashSubmit = screen.getByRole('button', { name: /xác nhận thu tiền mặt/i });
+    expect(cashSubmit).toBeDisabled();
+
+    // Switching to VietQR allows payment without an open cash shift
+    fireEvent.click(screen.getByRole('button', { name: /chuyển khoản vietqr/i }));
+    const qrSubmit = screen.getByRole('button', { name: /xác nhận đã nhận tiền vietqr/i });
+    expect(qrSubmit).not.toBeDisabled();
+  });
+
   it('allows manager to create categories, upload Cloudinary image (f_auto,q_auto), and add menu items', async () => {
     const state = createCashierMockState();
     renderWithProviders(<MenuManagePage />, 'manager', state.client);

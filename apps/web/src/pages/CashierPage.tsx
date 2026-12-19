@@ -155,6 +155,9 @@ export default function CashierPage() {
   const payMutation = useMutation({
     mutationFn: async (order: OrderRecord) => {
       if (paymentMethod === 'cash') {
+        if (!activeShift) {
+          throw new Error('Chưa mở ca két. Vui lòng mở ca két trước khi thu tiền mặt.');
+        }
         const parsedCash = VndAmountSchema.safeParse(cashTenderedRaw);
         if (!parsedCash.success || parsedCash.data < order.totalVnd) {
           throw new Error('Tiền khách đưa phải lớn hơn hoặc bằng tổng đơn.');
@@ -400,6 +403,14 @@ export default function CashierPage() {
                             ),
                           )}
                         </div>
+                        {!activeShift ? (
+                          <Alert variant="destructive" data-testid="cash-shift-required-alert">
+                            <AlertDescription>
+                              Chưa mở ca két — vui lòng mở ca két ở mục Quản lý ca két trước khi
+                              thu tiền mặt (chuyển khoản VietQR vẫn thanh toán được).
+                            </AlertDescription>
+                          </Alert>
+                        ) : null}
                         <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-sm">
                           <span>Tiền thừa trả khách:</span>
                           <span
@@ -445,7 +456,7 @@ export default function CashierPage() {
                       size="lg"
                       disabled={
                         payMutation.isPending ||
-                        (paymentMethod === 'cash' && changeVnd < 0)
+                        (paymentMethod === 'cash' && (!activeShift || changeVnd < 0))
                       }
                       onClick={() => payMutation.mutate(selectedOrder)}
                     >
