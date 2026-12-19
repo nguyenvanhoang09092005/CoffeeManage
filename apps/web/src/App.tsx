@@ -13,6 +13,10 @@ import { PayrollProvider } from './features/payroll/payroll-context';
 import type { PayrollClient } from './features/payroll/types';
 import { ReportsProvider } from './features/reports/reports-context';
 import type { ReportsClient } from './features/reports/types';
+import {
+  AdminUsersProvider,
+  type AdminUsersClient,
+} from './features/admin-users/api-admin-users-client';
 import { PrivacyProvider } from './features/privacy/privacy-context';
 import type { PrivacyClient } from './features/privacy/types';
 import type { InvoiceProvider } from './features/operations/invoice-provider';
@@ -25,7 +29,8 @@ const AuthenticatedShell = lazy(() => import('./layouts/AuthenticatedShell'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const MfaPage = lazy(() => import('./pages/MfaPage'));
 const AccountPage = lazy(() => import('./pages/AccountPage'));
-const ModulePlaceholderPage = lazy(() => import('./pages/ModulePlaceholderPage'));
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
+const AdminBranchesPage = lazy(() => import('./pages/AdminBranchesPage'));
 const OrderPage = lazy(() => import('./pages/OrderPage'));
 const KdsPage = lazy(() => import('./pages/KdsPage'));
 const CashierPage = lazy(() => import('./pages/CashierPage'));
@@ -73,6 +78,7 @@ export interface AppShellRouterProps {
   payrollClient?: PayrollClient;
   reportsClient?: ReportsClient;
   privacyClient?: PrivacyClient;
+  adminUsersClient?: AdminUsersClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -88,6 +94,7 @@ export function AppShellRouter({
   payrollClient,
   reportsClient,
   privacyClient,
+  adminUsersClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -121,22 +128,15 @@ export function AppShellRouter({
             <Route path="/manager/schedule" element={<ManagerSchedulePage />} />
             <Route path="/manager/inventory" element={<InventoryPage />} />
             <Route path="/manager/reports" element={<ReportsDashboardPage />} />
+            <Route path="/manager/users" element={<AdminUsersPage />} />
           </Route>
         </Route>
 
         <Route element={<RoleGuard allowedRoles={['admin']} />}>
           <Route element={<AuthenticatedShell appEnv={appEnv} />}>
             <Route path="/admin/overview" element={<ReportsDashboardPage />} />
-            <Route
-              path="/admin/users"
-              element={
-                <ModulePlaceholderPage
-                  title="Quản lý nhân sự & tài khoản"
-                  phase="P4–P5"
-                  summary="Cấp tài khoản, phân vai trò và khóa phiên qua Admin API."
-                />
-              }
-            />
+            <Route path="/admin/users" element={<AdminUsersPage />} />
+            <Route path="/admin/branches" element={<AdminBranchesPage />} />
             <Route path="/admin/payroll" element={<AdminPayrollPage />} />
             <Route path="/admin/reports" element={<ReportsDashboardPage />} />
             <Route path="/admin/privacy" element={<AdminPrivacyPage />} />
@@ -163,7 +163,9 @@ export function AppShellRouter({
             <InventoryProvider client={inventoryClient}>
               <PayrollProvider client={payrollClient}>
                 <ReportsProvider client={reportsClient}>
-                  <PrivacyProvider client={privacyClient}>{routes}</PrivacyProvider>
+                  <AdminUsersProvider client={adminUsersClient}>
+                    <PrivacyProvider client={privacyClient}>{routes}</PrivacyProvider>
+                  </AdminUsersProvider>
                 </ReportsProvider>
               </PayrollProvider>
             </InventoryProvider>
@@ -184,6 +186,7 @@ export interface AppProps {
   payrollClient?: PayrollClient;
   reportsClient?: ReportsClient;
   privacyClient?: PrivacyClient;
+  adminUsersClient?: AdminUsersClient;
   attendanceSelfieEnabled?: boolean;
   offlineStore?: OfflineStore;
   invoiceProvider?: InvoiceProvider;
@@ -199,6 +202,7 @@ export function App({
   payrollClient,
   reportsClient,
   privacyClient,
+  adminUsersClient,
   attendanceSelfieEnabled = false,
   offlineStore,
   invoiceProvider,
@@ -215,6 +219,7 @@ export function App({
         payrollClient={payrollClient}
         reportsClient={reportsClient}
         privacyClient={privacyClient}
+        adminUsersClient={adminUsersClient}
         attendanceSelfieEnabled={attendanceSelfieEnabled}
         offlineStore={offlineStore}
         invoiceProvider={invoiceProvider}

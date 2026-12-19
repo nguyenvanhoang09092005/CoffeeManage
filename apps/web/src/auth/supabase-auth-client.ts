@@ -71,13 +71,32 @@ export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient
     },
 
     async loadProfile(userId: string): Promise<AuthProfile | null> {
-      const { data, error } = await client
+      // Auto-reactivate expired suspension if RPC is available
+      await client.rpc('sync_my_suspension_status').then(
+        () => undefined,
+        () => undefined,
+      );
+
+      let data: Record<string, unknown> | null = null;
+      const extended = await client
         .from('profiles')
-        .select('id, branch_id, role, full_name, is_active')
+        .select('id, branch_id, role, full_name, is_active, must_change_password, deleted_at')
         .eq('id', userId)
         .maybeSingle();
 
-      if (error || !data || !isAppRole(data.role)) {
+      if (extended.error) {
+        const fallback = await client
+          .from('profiles')
+          .select('id, branch_id, role, full_name, is_active')
+          .eq('id', userId)
+          .maybeSingle();
+        if (fallback.error || !fallback.data) return null;
+        data = fallback.data as Record<string, unknown>;
+      } else {
+        data = extended.data as Record<string, unknown> | null;
+      }
+
+      if (!data || !isAppRole(data.role) || data.deleted_at) {
         return null;
       }
 
@@ -87,6 +106,7 @@ export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient
         role: data.role,
         fullName: String(data.full_name ?? ''),
         isActive: Boolean(data.is_active),
+        mustChangePassword: Boolean(data.must_change_password),
       };
     },
 
@@ -166,6 +186,12 @@ export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient
 
     async updatePassword(newPassword: string) {
       const { error } = await client.auth.updateUser({ password: newPassword });
+      if (!error) {
+        await client.rpc('clear_must_change_password').then(
+          () => undefined,
+          () => undefined,
+        );
+      }
       return { error };
     },
   };

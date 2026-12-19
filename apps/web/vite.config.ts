@@ -122,6 +122,7 @@ export default defineConfig(({ mode }) => {
               norm.includes('supabase-scheduling-client') ||
               norm.includes('supabase-inventory-client') ||
               norm.includes('supabase-privacy-client') ||
+              norm.includes('/src/features/admin-users/') ||
               norm.includes('/src/features/operations/offline-store') ||
               norm.includes('/src/features/operations/invoice-provider') ||
               norm.includes('/src/features/reports/types')
@@ -132,6 +133,9 @@ export default defineConfig(({ mode }) => {
               norm.includes('/src/pages/PrivacyPage') ||
               norm.includes('/src/pages/AdminPrivacyPage') ||
               norm.includes('/src/pages/AdminPayrollPage') ||
+              norm.includes('/src/pages/AdminUsersPage') ||
+              norm.includes('/src/pages/AdminBranchesPage') ||
+              norm.includes('/src/components/admin/') ||
               norm.includes('/src/pages/StaffPayslipsPage')
             ) {
               return 'feature-admin';
@@ -153,8 +157,7 @@ export default defineConfig(({ mode }) => {
             if (
               norm.includes('/src/pages/LoginPage') ||
               norm.includes('/src/pages/MfaPage') ||
-              norm.includes('/src/pages/AccountPage') ||
-              norm.includes('/src/pages/ModulePlaceholderPage')
+              norm.includes('/src/pages/AccountPage')
             ) {
               return 'feature-account';
             }

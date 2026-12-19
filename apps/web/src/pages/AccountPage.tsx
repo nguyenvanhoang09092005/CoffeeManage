@@ -47,6 +47,11 @@ export function AccountPage() {
 
   return (
     <div className="mx-auto max-w-lg space-y-4">
+      {profile?.mustChangePassword ? (
+        <Alert variant="destructive" data-testid="force-password-change-banner">
+          Bạn đang sử dụng mật khẩu tạm. Vui lòng đổi sang mật khẩu mới (≥12 ký tự, đủ hoa/thường/số/ký tự đặc biệt) để tiếp tục sử dụng hệ thống.
+        </Alert>
+      ) : null}
       {profile ? (
         <Card>
           <CardHeader>

@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Boxes,
+  Building2,
   CalendarDays,
   Clock,
   Coffee,
@@ -58,6 +59,7 @@ export function getSidebarNavForRole(role: AppRole): NavItem[] {
   if (role === 'admin') {
     return [
       ...ADMIN_NAV,
+      { to: '/admin/branches', label: 'Chi nhánh', icon: Building2 },
       { to: '/manager/attendance', label: 'Chấm công', icon: Clock },
       { to: '/manager/menu', label: 'Thực đơn', icon: UtensilsCrossed },
       { to: '/manager/schedule', label: 'Lịch & Ca', icon: CalendarDays },
@@ -72,6 +74,7 @@ export function getSidebarNavForRole(role: AppRole): NavItem[] {
   if (role === 'manager') {
     return [
       ...MANAGER_NAV,
+      { to: '/manager/users', label: 'Nhân sự', icon: Users },
       { to: '/manager/attendance', label: 'Chấm công', icon: Clock },
       { to: '/manager/menu', label: 'Thực đơn', icon: UtensilsCrossed },
       { to: '/staff/order', label: 'Order', icon: Coffee },
@@ -81,4 +84,17 @@ export function getSidebarNavForRole(role: AppRole): NavItem[] {
     ];
   }
   return [];
+}
+
+export function getDrawerNavForRole(role: AppRole): NavItem[] {
+  if (role === 'staff') {
+    return [
+      ...STAFF_TABS,
+      { to: '/staff/kds', label: 'Pha chế (KDS)', icon: Flame },
+      { to: '/staff/cashier', label: 'Thu ngân', icon: CreditCard },
+      { to: '/staff/inventory', label: 'Kho', icon: Boxes },
+      { to: '/privacy', label: 'Quyền riêng tư', icon: ShieldCheck },
+    ];
+  }
+  return getSidebarNavForRole(role);
 }

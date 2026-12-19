@@ -8,6 +8,7 @@ export interface AuthProfile {
   role: AppRole;
   fullName: string;
   isActive: boolean;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthSessionSummary {

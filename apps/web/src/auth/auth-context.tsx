@@ -264,6 +264,15 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
         return { ok: false, error: GENERIC_PASSWORD_ERROR };
       }
 
+      setState((prev) =>
+        prev.profile
+          ? {
+              ...prev,
+              profile: { ...prev.profile, mustChangePassword: false },
+            }
+          : prev,
+      );
+
       return { ok: true };
     },
     [client],

@@ -1,5 +1,5 @@
 import { ShieldAlert } from 'lucide-react';
-import { Link, Navigate, Outlet } from 'react-router';
+import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/auth-context';
 import { getHomePathForRole } from '../auth/role-home';
 import type { AppRole } from '../auth/types';
@@ -14,6 +14,7 @@ export interface RoleGuardProps {
 
 export function RoleGuard({ allowedRoles }: RoleGuardProps) {
   const { state } = useAuth();
+  const location = useLocation();
 
   if (state.status === 'loading') {
     return (
@@ -34,6 +35,10 @@ export function RoleGuard({ allowedRoles }: RoleGuardProps) {
   const profile = state.profile;
   if (!profile) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (profile.mustChangePassword && location.pathname !== '/account') {
+    return <Navigate to="/account?force_password_change=1" replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(profile.role)) {

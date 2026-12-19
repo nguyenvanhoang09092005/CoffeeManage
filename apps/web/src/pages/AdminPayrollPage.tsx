@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { useOptionalAdminUsers, type BranchChoice } from '../features/admin-users/api-admin-users-client';
 import { usePayroll } from '../features/payroll/payroll-context';
 import { formatVnd, STATUS_LABEL } from '../features/payroll/payroll-format';
 import type { PayrollPeriod, Payslip } from '../features/payroll/types';
@@ -13,7 +14,18 @@ type PendingAction = { kind: 'approve' | 'lock'; period: PayrollPeriod };
 
 export default function AdminPayrollPage() {
   const client = usePayroll();
+  const adminUsers = useOptionalAdminUsers();
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
+  const [branches, setBranches] = useState<BranchChoice[]>([]);
+  const [showCreate, setShowCreate] = useState(false);
+  const [newBranchId, setNewBranchId] = useState('');
+  const [newPeriodCode, setNewPeriodCode] = useState(() => new Date().toISOString().slice(0, 7));
+  const [newStart, setNewStart] = useState(() => `${new Date().toISOString().slice(0, 7)}-01`);
+  const [newEnd, setNewEnd] = useState(() => {
+    const d = new Date();
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    return last.toISOString().slice(0, 10);
+  });
   const [slips, setSlips] = useState<{ periodId: string; items: Payslip[] } | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [password, setPassword] = useState('');
@@ -23,11 +35,17 @@ export default function AdminPayrollPage() {
 
   const reload = useCallback(async () => {
     try {
-      setPeriods(await client.listPeriods());
+      const [periodList, branchList] = await Promise.all([
+        client.listPeriods(),
+        adminUsers ? adminUsers.listBranches().catch(() => []) : Promise.resolve([]),
+      ]);
+      setPeriods(periodList);
+      setBranches(branchList);
+      setNewBranchId((prev) => prev || branchList[0]?.id || '');
     } catch {
       setMessage('Không tải được kỳ lương (cần MFA aal2).');
     }
-  }, [client]);
+  }, [client, adminUsers]);
 
   useEffect(() => {
     void reload();
@@ -69,9 +87,96 @@ export default function AdminPayrollPage() {
 
   const hasUnverifiedLegalParams = periods.some((p) => (p.legal_params_unverified ?? 0) > 0);
 
+  async function handleCreatePeriod(event: FormEvent) {
+    event.preventDefault();
+    if (!newBranchId || !newPeriodCode || !newStart || !newEnd) {
+      setMessage('Vui lòng chọn chi nhánh, mã kỳ và khoảng ngày hợp lệ.');
+      return;
+    }
+    await run(async () => {
+      await client.createPeriod({
+        branch_id: newBranchId,
+        period_code: newPeriodCode,
+        period_start: newStart,
+        period_end: newEnd,
+      });
+      setShowCreate(false);
+    }, `Đã tạo kỳ lương ${newPeriodCode}.`);
+  }
+
   return (
     <section className="mx-auto max-w-4xl space-y-4">
-      <h1 className="text-xl font-bold">Bảng lương &amp; duyệt kỳ lương</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">Bảng lương &amp; duyệt kỳ lương</h1>
+        <Button size="sm" onClick={() => setShowCreate((p) => !p)}>
+          {showCreate ? 'Đóng biểu mẫu' : 'Tạo kỳ lương mới'}
+        </Button>
+      </div>
+      {showCreate ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Tạo kỳ lương mới</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={(e) => void handleCreatePeriod(e)} className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="payroll-branch">Chi nhánh</Label>
+                <select
+                  id="payroll-branch"
+                  value={newBranchId}
+                  onChange={(e) => setNewBranchId(e.target.value)}
+                  className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                  required
+                >
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="payroll-code">Mã kỳ (YYYY-MM)</Label>
+                <Input
+                  id="payroll-code"
+                  value={newPeriodCode}
+                  onChange={(e) => setNewPeriodCode(e.target.value)}
+                  pattern="\d{4}-(0[1-9]|1[0-2])"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="payroll-start">Từ ngày</Label>
+                <Input
+                  id="payroll-start"
+                  type="date"
+                  value={newStart}
+                  onChange={(e) => setNewStart(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="payroll-end">Đến ngày</Label>
+                <Input
+                  id="payroll-end"
+                  type="date"
+                  value={newEnd}
+                  onChange={(e) => setNewEnd(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 sm:col-span-2">
+                <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={busy}>
+                  Tạo kỳ lương
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
       {hasUnverifiedLegalParams ? (
         <Alert variant="destructive" data-testid="unverified-legal-params-banner">
           <AlertDescription>
