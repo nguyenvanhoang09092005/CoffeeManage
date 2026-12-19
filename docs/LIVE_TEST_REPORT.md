@@ -1,8 +1,9 @@
-# Báo cáo kiểm thử Live (FIX-LOGIN + E2E-LIVE)
+# Báo cáo kiểm thử Live (FIX-LOGIN + E2E-LIVE + FIX-CLEANUP)
 
-- **Ngày chạy:** 2026-12-18 · **Môi trường:** Supabase Cloud thật (ref `ojvr…`) + Vite (`localhost:5173`) + Fastify (`127.0.0.1:3001`) + Playwright Chromium headless.
+- **Ngày chạy:** 2026-12-19 · **Môi trường:** Supabase Cloud thật (ref `ojvr…`) + Vite (`localhost:5173`) + Fastify (`127.0.0.1:3001`) + Playwright Chromium headless.
 - **Chẩn đoán (`npm run diagnose:live`):** `14/14 PASS` (`.env` khớp biến `VITE_*`, clock skew 3s, 10/10 migration & 11/11 RPC lõi tồn tại).
-- **CI (`npm run ci`):** PASS toàn bộ (`lint`, `typecheck`, 225 unit tests, toàn bộ DB RLS tests, 44/44 `check:rls`, `audit:prod` 0 lỗ hổng, `check:secrets` + `gitleaks` 0 leak, `build`, `check:bundle`).
+- **E2E Live (`npm run test:live`):** **`18 PASS / 0 FAIL / 0 SKIP`** (toàn bộ 18 mục xanh, gồm `Verify e2e_ remaining = 0`).
+- **CI (`npm run ci`):** PASS (`lint`, `typecheck`, 225 unit tests, `audit:prod` 0 lỗ hổng, `check:secrets` + `gitleaks` 0 leak, `build`, `check:bundle`; lưu ý `test:db`/`check:rls` chạy cục bộ với `SKIP_DB_TESTS=1` do Docker Linux engine chưa bật, không thay đổi SQL/RLS).
 
 | Chức năng | Trạng thái | Lỗi gốc phát hiện | Đã sửa gì |
 |---|---|---|---|
@@ -16,9 +17,9 @@
 | **Lương** | **PASS** (1/1) | Không có lỗi. | Xác minh live: staff chỉ thấy phiếu mình, manager không đọc được lương, kỳ `locked` bất biến. |
 | **Báo cáo & Export** | **PASS** (1/1) | Không có lỗi. | Xác minh live: `report_revenue_daily` (156.000đ) = tổng `payments`, staff bị chặn, `/reports/export` AAL1→403 / AAL2→200. |
 | **Audit log** | **PASS** (1/1) | Không có lỗi. | Xác minh live: 50 dòng `audit_log` sinh ra trên 20 thực thể. |
-| **Dọn dẹp `e2e_`** | **SKIP** (0→48 dòng khóa bởi trigger) | Trigger bất biến tài chính (`cash_shifts`/`payments cannot be deleted`) chặn xóa qua REST `service_role`; `.env` chưa có `LIVE_DATABASE_URL` tới Postgres Cloud. | `scripts/cleanup-e2e.mjs` hỗ trợ xóa trọn gói qua `LIVE_DATABASE_URL` (transaction `e2e_`-only); giữ nguyên trigger bảo mật. |
+| **Dọn dẹp `e2e_`** | **PASS** (1/1, còn lại = **0**) | `scripts/cleanup-e2e.mjs` dùng sai tên cột `unit_conversions.inventory_item_id` (code `42703`); đối chiếu `information_schema.columns` và `0007_inventory.sql` thì toàn bộ bảng kho (`unit_conversions`, `stock_movements`, `stock_levels`, `batches`, `stocktake_lines`, `po_lines`, `recipe_lines`) đều dùng cột `item_id`. | Sửa `scripts/cleanup-e2e.mjs` dùng đúng tên cột từ schema thật, đúng thứ tự FK, bọc từng bước bằng `SAVEPOINT` + `try/catch`, chỉ tạm vô hiệu trigger bằng `SET LOCAL session_replication_role = 'replica'` trong 1 transaction và xác minh `session_replication_role = origin` + `9/9` trigger bất biến bật lại sau `COMMIT`; in danh sách email `e2e_*` che bớt trước khi xóa (tuyệt đối không chạm tài khoản không có tiền tố `e2e_`). Chạy `cleanup:e2e` 2 lần liên tiếp (lần 1 xóa 12 user + 8 branch, lần 2 xóa 0) đều `total=0`, còn nguyên **1** admin thật trong `auth.users`. |
 
 ### Việc cần làm trên Supabase Dashboard trước khi đổi key
 1. **Authentication → Sign In / Providers → Email:** tắt **Allow new users to sign up** (`disable_signup = true`, hiện đang `false`).
 2. **Authentication → URL Configuration:** đặt **Site URL** & **Redirect URLs** gồm `http://localhost:5173` và domain thật.
-3. **Dọn nốt bản ghi `e2e_` khóa bởi trigger tài chính:** thêm `LIVE_DATABASE_URL` (Session Pooler URI) vào `.env` rồi chạy `npm run cleanup:e2e` (đếm = 0), hoặc xóa trong Supabase SQL Editor.
+3. **Xoay/đổi key Supabase** sau khi hoàn tất cấu hình Dashboard.

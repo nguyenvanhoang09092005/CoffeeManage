@@ -1,9 +1,9 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **FIX-LOGIN + E2E-LIVE hoàn tất** (`fixlogin-done`); P10 đã xong phần mã nguồn (`p10-done`)
-- **Task kế tiếp (đúng 1 việc):** Chỉnh Dashboard (tắt public signup, đặt Site/Redirect URL), thêm `LIVE_DATABASE_URL` để chạy `npm run cleanup:e2e` (=0), xoay/đổi key rồi chạy lại `npm run diagnose:live && npm run test:live`
-- Cập nhật lần cuối: 2026-12-18
+- Phase hiện tại: **FIX-CLEANUP hoàn tất** (`fixcleanup-done`); `test:live` đạt **18 PASS / 0 FAIL / 0 SKIP**; P10 đã xong phần mã nguồn (`p10-done`)
+- **Task kế tiếp (đúng 1 việc):** Chỉnh Dashboard (tắt public signup, đặt Site/Redirect URL), xoay/đổi key Supabase rồi chuẩn bị triển khai VPS thật (Go-Live P9/P10)
+- Cập nhật lần cuối: 2026-12-19
 - Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
 
 ## Checklist phase
@@ -19,6 +19,7 @@
 - [ ] P9 Hardening + pháp lý (4/9 cục bộ xanh; 5/9 chờ VPS/domain thật ở Go-Live)
 - [x] P10 Deploy + backup + giám sát + hiệu năng + UAT (`p10-done`)
 - [x] FIX-LOGIN + E2E-LIVE: sửa lỗi 422 MFA enroll + CSP env dir, `diagnose:live` 14/14 PASS, `test:live` 17 PASS / 0 FAIL / 1 SKIP, `docs/LIVE_TEST_REPORT.md` (`fixlogin-done`)
+- [x] FIX-CLEANUP: sửa `scripts/cleanup-e2e.mjs` theo schema thật (`item_id`), `SAVEPOINT` + `try/catch` từng bước, xác minh 9/9 trigger bật lại, dọn sạch `e2e_*` = 0, `test:live` **18 PASS / 0 FAIL / 0 SKIP** (`fixcleanup-done`)
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).
@@ -36,7 +37,7 @@
 - `scripts/check-secrets.mjs` gắn cờ chuỗi kết nối Postgres có mật khẩu kể cả dùng `${VAR}` trong `docker-compose.prod.yml` → tách thành `AUTH_DATABASE_URL` / `REST_DATABASE_URL` / `STORAGE_DATABASE_URL`.
 - Script k6 (`tests/perf/order-load.js`) cần khai báo `/* global __ENV, __VU, __ITER */` để qua ESLint `no-undef`.
 - Vitest (`apps/web`): `testTimeout: 15000`; `npm run check:lhci` cần chạy ngoài sandbox trên Windows để headless Chrome nối `127.0.0.1:4173`.
-- **FIX-LOGIN:** `mfa.enroll({ friendlyName: 'Cafe ERP' })` gây `422 mfa_factor_name_conflict` khi `React.StrictMode` gọi đúp hoặc reload `/mfa` (đã sửa: unenroll factor `unverified` cũ + gộp in-flight promise); `vite.config.ts` cần `loadEnv(mode, CONFIG_DIR)` để CSP nhận `VITE_SUPABASE_URL` khi chạy từ root; xóa `e2e_` trên bảng tài chính bất biến (`payments`/`cash_shifts`) cần `LIVE_DATABASE_URL`.
+- **FIX-CLEANUP:** Toàn bộ bảng kho (`0007_inventory.sql`) dùng cột `item_id` (không phải `inventory_item_id`); khi chạy nhiều `DELETE` trong 1 transaction `SET LOCAL session_replication_role = 'replica'`, phải bọc từng bước bằng `SAVEPOINT` để lỗi 1 bước không làm abort cả transaction (`25P02`).
 
 ## Lệnh hay dùng
 - `npm run ci` · `npm run create:admin` · `npm run seed:dev` · `npm run test:db` · `npm run test:backup-restore` · `npm run check:rls` · `npm run check:lhci` · `docker compose -f docker-compose.dev.yml up -d --wait` · `python -m graphify update .`
