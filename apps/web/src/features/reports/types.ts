@@ -117,6 +117,35 @@ export interface ExportReportParams extends ReportFilters {
   format: 'csv' | 'xlsx';
 }
 
+export type ReportErrorKind =
+  | 'network'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'server'
+  | 'invalid_data'
+  | 'unknown';
+
+export class ReportApiError extends Error {
+  readonly kind: ReportErrorKind;
+  readonly status?: number;
+  readonly code?: string;
+
+  constructor(
+    kind: ReportErrorKind,
+    message: string,
+    options?: { status?: number; code?: string; cause?: unknown },
+  ) {
+    super(message);
+    this.name = 'ReportApiError';
+    this.kind = kind;
+    this.status = options?.status;
+    this.code = options?.code;
+    if (options?.cause !== undefined) {
+      (this as { cause?: unknown }).cause = options.cause;
+    }
+  }
+}
+
 export interface ReportsClient {
   listBranches(): Promise<BranchOption[]>;
   getSummary(filters: ReportFilters): Promise<ReportDashboardData>;

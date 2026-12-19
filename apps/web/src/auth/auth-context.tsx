@@ -61,6 +61,7 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
       if (!profile || !profile.isActive) {
         explicitSignOutRef.current = true;
         await client.signOut();
+        window.dispatchEvent(new Event('coffeemanage:auth-signed-out'));
         hadActiveSessionRef.current = false;
         setState({
           status: 'unauthenticated',
@@ -148,6 +149,7 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
         const wasExplicit = explicitSignOutRef.current;
         hadActiveSessionRef.current = false;
         explicitSignOutRef.current = false;
+        window.dispatchEvent(new Event('coffeemanage:auth-signed-out'));
 
         setState({
           status: 'unauthenticated',
@@ -201,6 +203,7 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
     explicitSignOutRef.current = true;
     hadActiveSessionRef.current = false;
     await client.signOut();
+    window.dispatchEvent(new Event('coffeemanage:auth-signed-out'));
     setState({
       status: 'unauthenticated',
       profile: null,
