@@ -17,7 +17,8 @@ import type {
   PaymentMethod,
   PaymentRecord,
   PaymentStatus,
-  RecordPaymentInput,
+  PayAndCompleteOrderInput,
+  PayAndCompleteOrderResult,
   SaveInvoiceInput,
   SubmitOrderInput,
   UpdateMenuCategoryInput,
@@ -418,19 +419,37 @@ export function createSupabaseOperationsClient(
       };
     },
 
-    async recordPayment(input: RecordPaymentInput) {
-      const { data, error } = await client.rpc('record_payment', {
+    async payAndCompleteOrder(input: PayAndCompleteOrderInput): Promise<PayAndCompleteOrderResult> {
+      const { data, error } = await client.rpc('pay_and_complete_order', {
         p_order_id: input.orderId,
         p_method: input.method,
         p_cash_tendered_vnd: input.cashTenderedVnd ?? null,
         p_transfer_ref: input.transferRef ?? null,
         p_cash_shift_id: input.cashShiftId ?? null,
+        p_idempotency_key: input.idempotencyKey ?? null,
       });
 
       if (error || !data) {
-        throw new Error(error?.message ?? 'Không thể ghi nhận thanh toán.');
+        throw new Error(error?.message ?? 'Không thể hoàn tất thanh toán.');
       }
-      return mapPayment(data as Record<string, unknown>);
+
+      const raw = data as Record<string, unknown>;
+      const rawOrder = raw.order as Record<string, unknown>;
+      const rawPayment = raw.payment as Record<string, unknown>;
+      const rawShortages = Array.isArray(raw.shortages)
+        ? (raw.shortages as Array<Record<string, unknown>>)
+        : [];
+
+      const fullOrder = await loadOrderWithItems(String(rawOrder.id));
+      return {
+        order: fullOrder ?? mapOrder(rawOrder),
+        payment: mapPayment(rawPayment),
+        shortages: rawShortages.map((s) => ({
+          shortageId: String(s.shortage_id ?? ''),
+          itemId: String(s.item_id ?? ''),
+          qtyShortage: Number(s.qty_shortage ?? 0),
+        })),
+      };
     },
 
     async listPayments(branchId: string) {

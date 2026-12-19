@@ -127,6 +127,14 @@ export default function CashierPage() {
   const selectedOrder =
     servedOrders.find((o) => o.id === selectedOrderId) ?? servedOrders[0] ?? null;
 
+  const paymentIdempotencyKey = useMemo(() => {
+    if (!selectedOrder) return null;
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return null;
+  }, [selectedOrder?.id]);
+
   const cashTenderedInt = useMemo(() => {
     const parsed = Number.parseInt(cashTenderedRaw, 10);
     return Number.isNaN(parsed) ? 0 : parsed;
@@ -153,15 +161,14 @@ export default function CashierPage() {
         }
       }
 
-      const payment = await client.recordPayment({
+      const { order: paidOrder, payment } = await client.payAndCompleteOrder({
         orderId: order.id,
         method: paymentMethod,
         cashTenderedVnd: paymentMethod === 'cash' ? cashTenderedInt : null,
         transferRef: paymentMethod === 'vietqr' ? transferRef.trim() || null : null,
         cashShiftId: paymentMethod === 'cash' ? activeShift?.id ?? null : null,
+        idempotencyKey: paymentIdempotencyKey,
       });
-
-      const paidOrder = await client.advanceOrder(order.id, 'paid');
 
       const issued = await invoiceProvider.issueInvoice({
         orderId: paidOrder.id,

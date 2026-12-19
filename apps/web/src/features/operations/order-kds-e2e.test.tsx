@@ -205,7 +205,7 @@ class InMemoryRealtimeBackend {
           set?.delete(onChange);
         };
       },
-      recordPayment: async () => {
+      payAndCompleteOrder: async () => {
         throw new Error('unused');
       },
       listPayments: async () => [],

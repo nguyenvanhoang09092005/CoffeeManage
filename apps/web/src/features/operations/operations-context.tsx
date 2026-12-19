@@ -27,7 +27,7 @@ function createFallbackOperationsClient(): OperationsClient {
     listOrders: async () => [],
     advanceOrder: unavailable,
     subscribeBranchOrders: () => () => {},
-    recordPayment: unavailable,
+    payAndCompleteOrder: unavailable,
     listPayments: async () => [],
     getActiveCashShift: async () => null,
     listCashShifts: async () => [],

@@ -167,13 +167,16 @@ function createCashierMockState() {
     subscribeBranchOrders() {
       return () => {};
     },
-    async recordPayment(input) {
+    async payAndCompleteOrder(input) {
       const order = orders.find((o) => o.id === input.orderId)!;
+      if (input.method === 'cash' && !input.cashShiftId) {
+        throw new Error('cash shift required for cash payment');
+      }
       const payment: PaymentRecord = {
         id: `pay-${payments.length + 1}`,
         orderId: order.id,
         branchId: BRANCH_1,
-        cashShiftId: input.cashShiftId ?? shifts.find((s) => s.status === 'open')?.id ?? null,
+        cashShiftId: input.method === 'cash' ? input.cashShiftId ?? null : null,
         method: input.method,
         amountVnd: order.totalVnd,
         cashTenderedVnd: input.method === 'cash' ? input.cashTenderedVnd ?? order.totalVnd : null,
@@ -186,7 +189,8 @@ function createCashierMockState() {
         refundReason: null,
       };
       payments.push(payment);
-      return payment;
+      order.status = 'paid';
+      return { order: { ...order }, payment, shortages: [] };
     },
     async listPayments() {
       return [...payments];

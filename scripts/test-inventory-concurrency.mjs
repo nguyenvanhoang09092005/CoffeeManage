@@ -59,9 +59,11 @@ do $$ declare v_po public.purchase_orders; v_line uuid; begin
   );
 end $$;
 
--- Tạo 2 đơn hàng ở trạng thái served + đã ghi nhận thanh toán
+-- Mở ca két và tạo 2 đơn hàng ở trạng thái served
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 do $$ declare v_o1 public.orders; v_o2 public.orders; begin
+  perform public.open_cash_shift(500000);
+
   v_o1 := public.submit_order(
     '10000000-0000-0000-0000-000000000001',
     'Bàn A',
@@ -70,7 +72,6 @@ do $$ declare v_o1 public.orders; v_o2 public.orders; begin
   perform public.advance_order(v_o1.id, 'preparing');
   perform public.advance_order(v_o1.id, 'ready');
   perform public.advance_order(v_o1.id, 'served');
-  perform public.record_payment(v_o1.id, 'cash', 30000, null, null);
 
   v_o2 := public.submit_order(
     '10000000-0000-0000-0000-000000000002',
@@ -80,7 +81,6 @@ do $$ declare v_o1 public.orders; v_o2 public.orders; begin
   perform public.advance_order(v_o2.id, 'preparing');
   perform public.advance_order(v_o2.id, 'ready');
   perform public.advance_order(v_o2.id, 'served');
-  perform public.record_payment(v_o2.id, 'cash', 30000, null, null);
 end $$;
 `;
 
@@ -109,10 +109,14 @@ SET role authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 SELECT pg_advisory_lock_shared(999006);
 SELECT pg_advisory_unlock_shared(999006);
-SELECT status FROM public.advance_order(
+SELECT (public.pay_and_complete_order(
   (SELECT id FROM public.orders WHERE client_key = '${clientKey}'::uuid),
-  'paid'
-);
+  'cash',
+  30000,
+  null,
+  (SELECT id FROM public.cash_shifts WHERE status = 'open' LIMIT 1),
+  '${clientKey}'::uuid
+)->'order'->>'status');
 `;
     proc.stdin.end(sql);
   });
@@ -193,19 +197,11 @@ export async function runInventoryConcurrencyTest(runner) {
     const [r1, r2] = await Promise.all([w1Promise, w2Promise]);
     const results = [r1, r2];
     const successes = results.filter((r) => r.status === 0);
-    const failures = results.filter((r) => r.status !== 0);
 
-    if (successes.length !== 1 || failures.length !== 1) {
+    if (successes.length !== 2) {
       return {
         passed: false,
-        message: `Expected 1 paid + 1 insufficient-stock failure, got successes=${successes.length}, failures=${failures.length}. r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)}`,
-      };
-    }
-
-    if (!/insufficient stock/i.test(failures[0].stderr)) {
-      return {
-        passed: false,
-        message: `Expected failure reason "insufficient stock", got: ${failures[0].stderr}`,
+        message: `Expected both orders paid (with shortage recorded for overflow), got successes=${successes.length}. r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)}`,
       };
     }
 
@@ -213,28 +209,28 @@ export async function runInventoryConcurrencyTest(runner) {
       'test',
       `SELECT
         (SELECT count(*) FROM public.orders WHERE status = 'paid') AS paid_count,
-        (SELECT count(*) FROM public.orders WHERE status = 'served') AS served_count,
         (SELECT qty_base FROM public.stock_levels WHERE item_id = 'aaaaaaaa-1111-1111-1111-000000000001') AS stock_qty,
-        (SELECT sum(qty_delta) FROM public.stock_movements WHERE item_id = 'aaaaaaaa-1111-1111-1111-000000000001') AS ledger_qty;`,
+        (SELECT sum(qty_delta) FROM public.stock_movements WHERE item_id = 'aaaaaaaa-1111-1111-1111-000000000001') AS ledger_qty,
+        (SELECT coalesce(sum(qty_shortage), 0) FROM public.stock_shortages WHERE item_id = 'aaaaaaaa-1111-1111-1111-000000000001' AND status = 'open') AS shortage_qty;`,
       ['-t', '-A', '-F', '|'],
     );
-    const [paidCount, servedCount, stockQty, ledgerQty] = verify.stdout.trim().split('|');
+    const [paidCount, stockQty, ledgerQty, shortageQty] = verify.stdout.trim().split('|');
     if (
-      paidCount !== '1' ||
-      servedCount !== '1' ||
-      Number(stockQty) !== 40 ||
-      Number(ledgerQty) !== 40
+      paidCount !== '2' ||
+      Number(stockQty) !== 0 ||
+      Number(ledgerQty) !== 0 ||
+      Number(shortageQty) !== 20
     ) {
       return {
         passed: false,
-        message: `Post-race state mismatch: paid=${paidCount}, served=${servedCount}, stock=${stockQty}, ledger=${ledgerQty}`,
+        message: `Post-race state mismatch: paid=${paidCount}, stock=${stockQty}, ledger=${ledgerQty}, shortage=${shortageQty}`,
       };
     }
 
     return {
       passed: true,
       message:
-        'PASS P6-CONCURRENCY: 2 đơn đồng thời cùng trừ 60g/100g -> 1 paid, 1 rejected (insufficient stock), tồn=40g, sổ cái=40g',
+        'PASS P6-CONCURRENCY: 2 đơn đồng thời cùng trừ 60g/100g -> 2 paid, tồn=0g (không âm), sổ cái=0g, thiếu hụt ghi nhận đúng 20g',
     };
   } finally {
     if (!controller.killed) {

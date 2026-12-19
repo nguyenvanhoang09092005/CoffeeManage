@@ -153,12 +153,25 @@ export interface UpdateMenuItemInput {
   isActive?: boolean;
 }
 
-export interface RecordPaymentInput {
+export interface PayAndCompleteOrderInput {
   orderId: string;
   method: PaymentMethod;
   cashTenderedVnd?: number | null;
   transferRef?: string | null;
   cashShiftId?: string | null;
+  idempotencyKey?: string | null;
+}
+
+export interface OrderShortageSummary {
+  shortageId: string;
+  itemId: string;
+  qtyShortage: number;
+}
+
+export interface PayAndCompleteOrderResult {
+  order: OrderRecord;
+  payment: PaymentRecord;
+  shortages: OrderShortageSummary[];
 }
 
 export interface SaveInvoiceInput {
@@ -186,7 +199,7 @@ export interface OperationsClient {
     branchId: string,
     onChange: (event: OrderRealtimeEvent) => void,
   ): () => void;
-  recordPayment(input: RecordPaymentInput): Promise<PaymentRecord>;
+  payAndCompleteOrder(input: PayAndCompleteOrderInput): Promise<PayAndCompleteOrderResult>;
   listPayments(branchId: string): Promise<PaymentRecord[]>;
   getActiveCashShift(branchId: string): Promise<CashShiftRecord | null>;
   listCashShifts(branchId: string): Promise<CashShiftRecord[]>;
