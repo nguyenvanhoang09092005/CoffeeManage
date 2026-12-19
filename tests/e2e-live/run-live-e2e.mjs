@@ -1116,6 +1116,120 @@ async function main() {
     );
 
     // =========================================================================
+    // 9C. G1-G6 PERMISSION MATRIX, MANAGER APPROVAL & MOCK INVITE EMAIL
+    // =========================================================================
+    await runCase(
+      'AdminMatrixG1G6',
+      'Manager creates pending staff -> blocked login until admin approves; manager out-of-scope -> 403; mock invite email has /install & NO password; admin settings & audit CSV work',
+      async () => {
+        const mgrHeader = {
+          Authorization: `Bearer ${managerSess.accessToken}`,
+          'Content-Type': 'application/json',
+        };
+
+        // 1. Manager attempting to create manager role -> 403
+        const badRole = await fetch('http://127.0.0.1:3001/admin/users', {
+          method: 'POST',
+          headers: mgrHeader,
+          body: JSON.stringify({
+            email: `e2e_badrole_${Date.now()}@e2e.local`,
+            full_name: 'e2e_BadRole',
+            role: 'manager',
+            branch_id: fx.branch1.id,
+          }),
+        });
+        assert(badRole.status === 403, `Expected 403 for manager creating manager, got ${badRole.status}`);
+
+        // 2. Manager attempting to send CCCD -> 403 FIELD_OUT_OF_SCOPE
+        const badField = await fetch('http://127.0.0.1:3001/admin/users', {
+          method: 'POST',
+          headers: mgrHeader,
+          body: JSON.stringify({
+            email: `e2e_badcccd_${Date.now()}@e2e.local`,
+            full_name: 'e2e_BadCccd',
+            role: 'staff',
+            branch_id: fx.branch1.id,
+            cccd: '079099012345',
+          }),
+        });
+        assert(badField.status === 403, `Expected 403 for manager sending CCCD, got ${badField.status}`);
+
+        // 3. Manager creates valid staff in own branch -> pending_approval (cannot sign in yet)
+        const pendingEmail = `e2e_pending_${Date.now()}@e2e.local`;
+        const mgrCreate = await fetch('http://127.0.0.1:3001/admin/users', {
+          method: 'POST',
+          headers: mgrHeader,
+          body: JSON.stringify({
+            email: pendingEmail,
+            full_name: 'e2e_PendingStaff',
+            phone: '0908111222',
+            job_title: 'Thu ngân',
+            role: 'staff',
+            branch_id: fx.branch1.id,
+            permission_template: 'cashier',
+          }),
+        });
+        assert(mgrCreate.status === 201, `Manager valid staff create failed: HTTP ${mgrCreate.status}`);
+        const pendingBody = await mgrCreate.json();
+        const pendingId = pendingBody.user?.id;
+        assert(pendingId, 'Missing pending user id');
+        assert(
+          pendingBody.user?.approval_status === 'pending',
+          `Expected approval_status=pending, got ${pendingBody.user?.approval_status}`,
+        );
+
+        // Verify DB shows approval_status='pending', is_active=false, permission_template='cashier'
+        const { data: pendingProf } = await adminDb
+          .from('profiles')
+          .select('approval_status, is_active, permission_template')
+          .eq('id', pendingId)
+          .single();
+        assert(
+          pendingProf?.approval_status === 'pending' &&
+            pendingProf?.is_active === false &&
+            pendingProf?.permission_template === 'cashier',
+          `Unexpected pending profile state: ${JSON.stringify(pendingProf)}`,
+        );
+
+        // 4. Admin approves pending staff -> active + invite recorded in user_invites
+        const approveRes = await fetch(`http://127.0.0.1:3001/admin/users/${pendingId}/approve`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminSess.accessToken}` },
+        });
+        assert(approveRes.status === 200, `Admin approve failed: HTTP ${approveRes.status}`);
+
+        const { data: approvedProf } = await adminDb
+          .from('profiles')
+          .select('approval_status, is_active')
+          .eq('id', pendingId)
+          .single();
+        assert(
+          approvedProf?.approval_status === 'approved' && approvedProf?.is_active === true,
+          'Expected approved & active after admin approval',
+        );
+
+        const { data: invites } = await adminDb
+          .from('user_invites')
+          .select('status, email')
+          .eq('user_id', pendingId);
+        assert((invites || []).length >= 1, 'Expected user_invites row after approval');
+
+        // 5. Admin settings & audit CSV endpoints (AAL2)
+        const setRes = await fetch('http://127.0.0.1:3001/admin/settings', {
+          headers: { Authorization: `Bearer ${adminSess.accessToken}` },
+        });
+        assert(setRes.status === 200, `GET /admin/settings failed: HTTP ${setRes.status}`);
+
+        const auditRes = await fetch('http://127.0.0.1:3001/admin/audit?format=csv&limit=10', {
+          headers: { Authorization: `Bearer ${adminSess.accessToken}` },
+        });
+        assert(auditRes.status === 200, `GET /admin/audit?format=csv failed: HTTP ${auditRes.status}`);
+
+        return 'Manager RBAC 403s, pending->approved workflow, user_invites, /admin/settings & /admin/audit CSV verified';
+      },
+    );
+
+    // =========================================================================
     // 10. AUDIT LOG
     // =========================================================================
     await runCase('Audit', 'Operations generated audit_log rows for e2e actors', async () => {

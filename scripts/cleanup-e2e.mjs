@@ -475,6 +475,26 @@ export async function cleanupE2eData({ verbose = true } = {}) {
           [e2eProfileIds],
         );
         await runStep(
+          'delete:user_invites',
+          `DELETE FROM public.user_invites WHERE user_id = ANY($1::uuid[]) OR invited_by = ANY($1::uuid[])`,
+          [e2eProfileIds],
+        );
+        await runStep(
+          'delete:manager_action_requests',
+          `DELETE FROM public.manager_action_requests WHERE target_user_id = ANY($1::uuid[]) OR requested_by = ANY($1::uuid[]) OR resolved_by = ANY($1::uuid[])`,
+          [e2eProfileIds],
+        );
+        await runStep(
+          'delete:employee_sensitive_profiles',
+          `DELETE FROM public.employee_sensitive_profiles WHERE user_id = ANY($1::uuid[])`,
+          [e2eProfileIds],
+        );
+        await runStep(
+          'delete:stock_shortages',
+          `DELETE FROM public.stock_shortages WHERE created_by = ANY($1::uuid[]) OR resolved_by = ANY($1::uuid[])`,
+          [e2eProfileIds],
+        );
+        await runStep(
           'delete:audit_log',
           `DELETE FROM public.audit_log WHERE actor = ANY($1::uuid[])`,
           [e2eProfileIds],

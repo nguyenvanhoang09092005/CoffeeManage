@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **ADMIN-COMPLETE hoàn tất** (`0015_admin_users_and_branches.sql` đã áp dụng lên Supabase thật + `rls_admin_users_branches.sql` PASS, 316/316 unit test + `check:bundle` 187.1 KB + `check:secrets` xanh, `test:live` **19 PASS / 0 FAIL / 0 SKIP**, `e2e_` = 0, tag `admin-done`)
-- **Task kế tiếp (đúng 1 việc):** Cấu hình SMTP Supabase cho mail đặt lại mật khẩu, bật Docker chạy `npm run test:db` toàn bộ migration, hoàn tất AUD-005 & chuẩn bị Go-Live VPS thật (P9/P10)
+- Phase hiện tại: **ADMIN-COMPLETE (bản gộp G0–G7) hoàn tất** (`0015` + `0016` đã áp dụng lên Supabase thật + RLS tests PASS, **324/324** unit test + `check:bundle` 188.3 KB + `check:secrets` + `audit:prod` 0 lỗ hổng, `test:live` **20 PASS / 0 FAIL / 0 SKIP**, `e2e_` = 0, tag `admin-done`)
+- **Task kế tiếp (đúng 1 việc):** Điền SMTP (`SMTP_*`), `DEFAULT_NEW_USER_PASSWORD`, `WEB_BASE_URL`, bật Docker chạy `npm run test:db`/`check:rls`, rồi triển khai G6.2/G6.4/G6.5/G6.6 hoặc Go-Live VPS thật (P9/P10)
 - Cập nhật lần cuối: 2026-12-19
 - Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
 
@@ -21,13 +21,13 @@
 - [x] FIX-LOGIN + E2E-LIVE: sửa lỗi 422 MFA enroll + CSP env dir, `diagnose:live` 14/14 PASS, `test:live` 17 PASS / 0 FAIL / 1 SKIP, `docs/LIVE_TEST_REPORT.md` (`fixlogin-done`)
 - [x] FIX-CLEANUP: sửa `scripts/cleanup-e2e.mjs` theo schema thật (`item_id`), `SAVEPOINT` + `try/catch` từng bước, xác minh 9/9 trigger bật lại, dọn sạch `e2e_*` = 0, `test:live` **18 PASS / 0 FAIL / 0 SKIP** (`fixcleanup-done`)
 - [x] AUDIT-P0 (AUD-001/002/003 + 0014): áp dụng `0011`–`0014` lên dev, `pay_and_complete_order`, thu hồi `record_payment`, UI "Chưa mở ca két", `save_payroll_calculation` + chặn duyệt stale payslip + banner `legal_params_unverified`, `stock_shortages` + `resolve_stock_shortage` + cảnh báo dashboard Food cost (AUD-005 dừng chờ TOTP admin)
-- [x] ADMIN-COMPLETE (`admin-done`): `docs/ADMIN_AUDIT.md`, `0015_admin_users_and_branches.sql` (CCCD tách bảng `employee_sensitive_profiles` + trigger chống mất admin cuối + chống xóa chi nhánh có dữ liệu), `/admin/users` đủ vòng đời + buộc đổi MK lần đầu + tab audit + manager read-only `/manager/users`, `/admin/branches` CRUD, `/admin/payroll` tạo kỳ lương, xóa `ModulePlaceholderPage.tsx`, `test:live` 19 PASS / 0 FAIL / 0 SKIP
+- [x] ADMIN-COMPLETE (`admin-done`): `0015`+`0016` (ma trận quyền G1 tập trung, `app_settings` + mật khẩu mặc định AES-256-GCM từ `DEFAULT_NEW_USER_PASSWORD`, `user_invites` + `EmailProvider`/mock `tmp/emails/`, `/admin/settings`, `/admin/users` đủ vòng đời + duyệt tài khoản Manager tạo + CSV import/export + mẫu quyền `cashier`/`barista`/`shift_lead`, `/admin/branches`, `/admin/audit`, `/install`, `/auth/confirm`, `/admin/payroll` tạo kỳ), `test:live` **20 PASS / 0 FAIL / 0 SKIP**
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).
 - Tiền: int VND. Giờ: UTC lưu, hiển thị Asia/Ho_Chi_Minh. Tham số luật ở `legal_params` (`needs_verification = true` nếu chưa xác minh).
 - Monorepo: npm workspaces (`apps/web`, `apps/api`), Vitest, ESLint flat config, Zod v4 (`^4.6.7`, `zod/v4-mini` ở web), GitHub Actions ghim SHA.
-- Auth: tắt signup công khai, mật khẩu ≥12 + HIBP (`supabase/config.toml`), JWT 900s, MFA TOTP. Admin API (`/admin/users`) buộc `admin`+`aal2`+`amr.password` ≤5p + khóa tạm sau 5 lần sai (`429 ACCOUNT_TEMP_LOCKED`).
+- Auth: tắt signup công khai, mật khẩu ≥12 + HIBP (`supabase/config.toml`), JWT 900s, MFA TOTP. Ma trận quyền G1: Admin không giới hạn vai trò/chi nhánh/CSV 2.000 dòng/gửi lại mời (vẫn giữ AAL2, audit, ≥1 admin, không tự khóa); Manager chỉ tạo `staff` chi nhánh mình (chờ Admin duyệt, 10/ngày, 30/tháng, CSV ≤20, mời ≤5/ngày, không CCCD/lương). Mật khẩu mặc định lưu mã hóa AES-256-GCM trong `app_settings` (khởi tạo từ `DEFAULT_NEW_USER_PASSWORD`).
 - CI fail-closed cho `test:db`, `check:rls`, `gitleaks`; `.github/workflows/ci.yml` chạy thêm `test:backup-restore`; `.github/workflows/security.yml` chạy Semgrep, Trivy, OWASP ZAP baseline (ghim SHA).
 - UI/PWA (P2–P8): `design-system/MASTER.md`, Tailwind v4 + shadcn/ui, lazy routes (`initial JS 181.8 KB`, `total 249.4 KB` gzip), Lighthouse CI mobile ≥ 90, PWA `prompt`, CSP chặt (`frame-ancestors 'none'`), cấm `dangerouslySetInnerHTML`.
 - P3–P9: `0004`–`0010` (Order/KDS/VietQR/MockInvoiceProvider, Chấm công GPS/device, Xếp lịch `btree_gist`, Kho FEFO/BQGQ, Lương tất định + PDF + AAL2, Báo cáo 9 MV + CSV/XLSX, Hardening 44/44 bảng RLS + `offboard_employee` + `docs/INCIDENT.md`).
@@ -46,7 +46,7 @@
 
 ## Backlog (ý tưởng ngoài phạm vi hiện tại)
 - [P8+] Cấu hình tài khoản ngân hàng VietQR thật theo chi nhánh và tích hợp adapter HĐĐT thật (VNPT/Viettel/MISA) vào `InvoiceProvider` sau khi chủ quán chốt.
-- [AUD-002+] Hoàn tiền mặt cho đơn thuộc ca két đã đóng làm thay đổi số liệu ca đã đóng; nên ghi khoản hoàn vào ca két đang mở.
+- [G6+] Các mục nâng cao còn mở: G6.2 (xem từng phiên + IP/lịch sử đăng nhập), G6.4 (Storage bucket private tài liệu đính kèm + nhắc sinh nhật), G6.5 (offboarding checklist nhiều bước), G6.6 (thông báo nội bộ Realtime + chuông).
 
 ## Vấn đề mở cần người dùng quyết
 - Cung cấp thông tin hạ tầng thay cho placeholder: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.
