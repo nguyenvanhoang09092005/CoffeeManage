@@ -111,6 +111,9 @@ export default defineConfig(({ mode }) => {
               if (norm.includes('lucide-react')) return 'vendor-icons';
               return undefined;
             }
+            if (norm.includes('/src/realtime/') || norm.includes('/src/layouts/')) {
+              return 'AuthenticatedShell';
+            }
             if (
               norm.includes('/src/auth/') ||
               norm.includes('/src/config/') ||

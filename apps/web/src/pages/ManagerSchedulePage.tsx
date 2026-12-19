@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeManager, useRealtimeTables } from '../realtime/RealtimeProvider';
 import { Alert } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -160,17 +161,30 @@ export default function ManagerSchedulePage() {
     }
   }, [branchId, client, weekStart]);
 
+  const realtimeManager = useRealtimeManager();
+
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
+  useRealtimeTables(
+    'workforce',
+    ['shifts', 'leave_requests', 'shift_swaps'],
+    () => {
+      setNotice('Lịch làm việc / đơn nghỉ phép vừa được cập nhật.');
+      void loadAll();
+    },
+    Boolean(branchId),
+  );
+
+  // Fallback for mock-client unit tests without live Supabase RealtimeManager
   useEffect(() => {
-    if (!branchId) return;
+    if (!branchId || realtimeManager) return;
     return client.subscribeChanges(branchId, (ev) => {
       setNotice(ev.summary);
       void loadAll();
     });
-  }, [branchId, client, loadAll]);
+  }, [branchId, client, loadAll, realtimeManager]);
 
   const weekShifts = useMemo(
     () => shifts.filter((s) => weekDaySet.has(toVietnamDateKey(s.startAt))),

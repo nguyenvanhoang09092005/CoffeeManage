@@ -27,6 +27,10 @@ export function createSharedSupabaseClient(
       persistSession: true,
       detectSessionInUrl: false,
     },
+    realtime: {
+      params: { eventsPerSecond: 10 },
+      heartbeatIntervalMs: 15_000,
+    },
   });
 }
 

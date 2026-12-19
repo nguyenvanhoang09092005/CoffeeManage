@@ -20,6 +20,7 @@ import {
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { useAttendance } from '../features/attendance/attendance-context';
+import { useRealtimeTables } from '../realtime/RealtimeProvider';
 import {
   formatMinutesToHours,
   formatVnDateTime,
@@ -88,6 +89,12 @@ export default function ManagerAttendancePage() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useRealtimeTables(
+    'workforce',
+    ['attendance_punches', 'attendance_corrections', 'devices', 'alerts'],
+    () => void refresh(),
+  );
 
   const lockedDayKeys = useMemo(() => {
     const set = new Set<string>();

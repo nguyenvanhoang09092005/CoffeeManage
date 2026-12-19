@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeTables } from '../realtime/RealtimeProvider';
 import { getRoleLabel } from '../auth/role-home';
 import type { AppRole } from '../auth/types';
 import { BulkImportPanel } from '../components/admin/BulkImportPanel';
@@ -170,6 +171,8 @@ export default function AdminUsersPage() {
   useEffect(() => {
     void loadData(page);
   }, [loadData, page]);
+
+  useRealtimeTables('admin', ['profiles', 'manager_action_requests'], () => void loadData(page));
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

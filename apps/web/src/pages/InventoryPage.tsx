@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeTables } from '../realtime/RealtimeProvider';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -119,6 +120,9 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useRealtimeTables('ops', ['stock_levels', 'stock_shortages'], () => void refresh(), Boolean(branchId));
+  useRealtimeTables('workforce', ['purchase_orders', 'stocktakes'], () => void refresh(), Boolean(branchId));
 
   const itemById = useMemo(
     () => new Map(snapshot.items.map((item) => [item.id, item])),

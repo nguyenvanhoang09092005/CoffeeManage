@@ -1,10 +1,20 @@
-import { Coffee, UserCircle2 } from 'lucide-react';
+import { Coffee, Menu, UserCircle2, X } from 'lucide-react';
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '../auth/auth-context';
 import { getRoleLabel } from '../auth/role-home';
 import { Badge } from '../components/ui/badge';
 import { cn } from '../lib/utils';
-import { getPrimaryNavForRole, getSidebarNavForRole } from './navigation';
+import { useRealtimeStatus } from '../realtime/RealtimeProvider';
+import type { RealtimeConnectionStatus } from '../realtime/realtime-types';
+import { getDrawerNavForRole, getPrimaryNavForRole, getSidebarNavForRole } from './navigation';
+
+const RT_STATUS_META: Record<RealtimeConnectionStatus, readonly [string, string]> = {
+  connected: ['Trực tuyến', 'bg-primary'],
+  connecting: ['Đang kết nối', 'bg-accent'],
+  reconnecting: ['Kết nối lại', 'bg-accent'],
+  disconnected: ['Ngoại tuyến', 'bg-muted-foreground'],
+};
 
 export interface AppShellProps {
   appEnv: string;
@@ -12,6 +22,9 @@ export interface AppShellProps {
 
 export function AppShell({ appEnv }: AppShellProps) {
   const { state } = useAuth();
+  const realtimeStatus = useRealtimeStatus();
+  const rtMeta = RT_STATUS_META[realtimeStatus];
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const profile = state.profile;
 
   if (!profile) {
@@ -21,6 +34,7 @@ export function AppShell({ appEnv }: AppShellProps) {
   const isManagement = profile.role === 'admin' || profile.role === 'manager';
   const bottomTabs = getPrimaryNavForRole(profile.role);
   const sidebarItems = getSidebarNavForRole(profile.role);
+  const drawerItems = getDrawerNavForRole(profile.role);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground md:flex-row">
@@ -86,6 +100,22 @@ export function AppShell({ appEnv }: AppShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-card px-4">
           <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              aria-label="Mở menu điều hướng"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen((prev) => !prev)}
+              className={cn(
+                'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-foreground hover:bg-muted',
+                isManagement ? 'md:hidden' : '',
+              )}
+            >
+              {drawerOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
             <span className="truncate text-base font-bold text-foreground">
               Quản lý Quán Cà Phê
             </span>
@@ -99,22 +129,87 @@ export function AppShell({ appEnv }: AppShellProps) {
             ) : null}
           </div>
 
-          <NavLink
-            to="/account"
-            aria-label="Tài khoản và bảo mật"
-            className={({ isActive }) =>
-              cn(
-                'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150',
-                isActive
-                  ? 'bg-primary text-on-primary'
-                  : 'text-foreground hover:bg-muted',
-              )
-            }
-          >
-            <UserCircle2 className="h-5 w-5" aria-hidden="true" />
-            <span className="hidden sm:inline">Tài khoản</span>
-          </NavLink>
+          <div className="flex items-center gap-1.5">
+            <span
+              role="status"
+              aria-live="polite"
+              data-testid="realtime-status-badge"
+              data-status={realtimeStatus}
+              title={rtMeta[0]}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2 py-1 text-xs font-medium text-muted-foreground"
+            >
+              <span className={cn('h-2 w-2 rounded-full', rtMeta[1])} aria-hidden="true" />
+              <span className="hidden sm:inline">{rtMeta[0]}</span>
+            </span>
+
+            <NavLink
+              to="/account"
+              aria-label="Tài khoản và bảo mật"
+              className={({ isActive }) =>
+                cn(
+                  'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150',
+                  isActive
+                    ? 'bg-primary text-on-primary'
+                    : 'text-foreground hover:bg-muted',
+                )
+              }
+            >
+              <UserCircle2 className="h-5 w-5" aria-hidden="true" />
+              <span className="hidden sm:inline">Tài khoản</span>
+            </NavLink>
+          </div>
         </header>
+
+        {drawerOpen ? (
+          <div
+            className="no-print fixed inset-0 z-40 flex bg-black/40"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu điều hướng"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <nav
+              aria-label="Danh sách chức năng"
+              className="flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-card p-3 shadow-lg"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-2 flex items-center justify-between border-b border-border pb-2">
+                <span className="text-sm font-bold">Chức năng ({getRoleLabel(profile.role)})</span>
+                <button
+                  type="button"
+                  aria-label="Đóng menu"
+                  onClick={() => setDrawerOpen(false)}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-muted"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex flex-1 flex-col gap-1 overflow-y-auto">
+                {drawerItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setDrawerOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150',
+                          isActive
+                            ? 'bg-primary text-on-primary'
+                            : 'text-foreground hover:bg-muted',
+                        )
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </nav>
+          </div>
+        ) : null}
 
         <main className="flex-1 px-4 py-4 pb-20 md:p-6 md:pb-6">
           <Outlet />

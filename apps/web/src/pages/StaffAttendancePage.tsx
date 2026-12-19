@@ -11,6 +11,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeTables } from '../realtime/RealtimeProvider';
 import { Alert } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -145,6 +146,9 @@ export default function StaffAttendancePage() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useRealtimeTables('self', ['devices'], () => void refresh(), Boolean(profile));
+  useRealtimeTables('workforce', ['attendance_corrections'], () => void refresh(), Boolean(profile?.branchId));
 
   const selfieEnabled = Boolean(branchConfig?.selfieRequired || selfieFlagEnabled);
 

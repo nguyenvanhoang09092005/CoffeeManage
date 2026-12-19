@@ -252,13 +252,14 @@ export function buildReportExportSheets(data: ReportDashboardData): ExportSheet[
 export function createSupabaseReportService(
   supabaseUrl: string,
   serviceRoleKey: string,
+  anonKey?: string,
 ): ReportService {
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   function createUserScopedClient(accessToken: string) {
-    return createClient(supabaseUrl, serviceRoleKey, {
+    return createClient(supabaseUrl, anonKey || serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
         headers: {

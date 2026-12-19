@@ -3,6 +3,7 @@ import { Minus, Plus, RefreshCw, Send, Trash2, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as z from 'zod/v4-mini';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeDomain } from '../realtime/RealtimeProvider';
 import { PosNavTabs } from '../components/PosNavTabs';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
@@ -178,11 +179,16 @@ export default function OrderPage() {
     void refreshQueue();
   }, [refreshQueue]);
 
+  useRealtimeDomain('ops', undefined, Boolean(branchId));
+
+  const refetchMenuRef = useRef(menuQuery.refetch);
+  refetchMenuRef.current = menuQuery.refetch;
+
   useEffect(() => {
     function handleOnline() {
       setIsOnline(true);
       void syncQueuedOrders();
-      void menuQuery.refetch();
+      void refetchMenuRef.current();
     }
     function handleOffline() {
       setIsOnline(false);
@@ -193,7 +199,7 @@ export default function OrderPage() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [syncQueuedOrders, menuQuery]);
+  }, [syncQueuedOrders]);
 
   const categories = menuQuery.data?.categories ?? [];
   const allItems = useMemo(() => menuQuery.data?.items ?? [], [menuQuery.data?.items]);

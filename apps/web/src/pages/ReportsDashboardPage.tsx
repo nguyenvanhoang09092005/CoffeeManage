@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useSearchParams } from 'react-router';
 import { Download, Moon, Sun, Target } from 'lucide-react';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeManager, useRealtimeTables } from '../realtime/RealtimeProvider';
 import { KpiCardsGrid } from '../components/reports/KpiCardsGrid';
 import { StatusBanner } from '../components/reports/StatusBanner';
 import { TargetsDialog } from '../components/reports/TargetsDialog';
@@ -396,28 +397,39 @@ export default function ReportsDashboardPage() {
   const syncTodayClockRef = useRef(syncTodayClock);
   syncTodayClockRef.current = syncTodayClock;
 
-  // Auto-poll every 60s for "Hôm nay", pausing when tab is hidden, updating clock & midnight rollover
+  const realtimeManager = useRealtimeManager();
+
+  // Realtime-driven dashboard refresh: replaces blind 60s polling when RealtimeManager is active.
+  useRealtimeTables('admin', ['report_refresh_log'], () => void loadSummaryRef.current(true));
+  useRealtimeTables(
+    'ops',
+    preset === 'today' ? ['stock_shortages', 'payments', 'cash_shifts'] : ['stock_shortages'],
+    () => void loadSummaryRef.current(true),
+    Boolean(state.profile?.branchId),
+  );
+
+  // Sync date rollover on visibility return; only fall back to 60s interval when Realtime is unavailable
   useEffect(() => {
     if (preset !== 'today') return;
     let timerId: number | null = null;
 
-    const triggerPoll = () => {
+    const triggerSync = () => {
       const dateRolledOver = syncTodayClockRef.current();
       if (!dateRolledOver) {
         void loadSummaryRef.current(true);
       }
     };
 
-    const startPolling = () => {
-      if (timerId !== null || document.hidden) return;
+    const startFallbackPoll = () => {
+      if (realtimeManager || timerId !== null || document.hidden) return;
       timerId = window.setInterval(() => {
         if (!document.hidden) {
-          triggerPoll();
+          triggerSync();
         }
       }, 60_000);
     };
 
-    const stopPolling = () => {
+    const stopFallbackPoll = () => {
       if (timerId !== null) {
         window.clearInterval(timerId);
         timerId = null;
@@ -426,20 +438,20 @@ export default function ReportsDashboardPage() {
 
     const handleVisibility = () => {
       if (document.hidden) {
-        stopPolling();
+        stopFallbackPoll();
       } else {
-        triggerPoll();
-        startPolling();
+        triggerSync();
+        startFallbackPoll();
       }
     };
 
-    startPolling();
+    startFallbackPoll();
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
-      stopPolling();
+      stopFallbackPoll();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [preset]);
+  }, [preset, realtimeManager]);
 
   const handlePresetChange = useCallback((next: DatePreset) => {
     setPreset(next);

@@ -7,6 +7,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { useOptionalAdminUsers, type BranchChoice } from '../features/admin-users/api-admin-users-client';
 import { usePayroll } from '../features/payroll/payroll-context';
+import { useRealtimeTables } from '../realtime/RealtimeProvider';
 import { formatVnd, STATUS_LABEL } from '../features/payroll/payroll-format';
 import type { PayrollPeriod, Payslip } from '../features/payroll/types';
 
@@ -50,6 +51,8 @@ export default function AdminPayrollPage() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useRealtimeTables('admin', ['payroll_periods'], () => void reload());
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setBusy(true);

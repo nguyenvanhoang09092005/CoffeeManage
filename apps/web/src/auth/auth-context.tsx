@@ -166,8 +166,18 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
       }
     });
 
+    const handleProfileChanged = () => {
+      if (!active) return;
+      void client.getSession().then((session) => {
+        if (!active || !session) return;
+        void hydrateAuthenticatedUser(session.userId);
+      });
+    };
+    window.addEventListener('coffeemanage:profile-changed', handleProfileChanged);
+
     return () => {
       active = false;
+      window.removeEventListener('coffeemanage:profile-changed', handleProfileChanged);
       unsubscribe();
     };
   }, [client, hydrateAuthenticatedUser]);

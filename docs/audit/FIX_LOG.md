@@ -1,0 +1,11 @@
+# FIX LOG — CoffeeManage (2026-12-19)
+
+| Thời điểm | Bug ID | File thay đổi | Tóm tắt sửa lỗi | Kiểm chứng |
+|---|---|---|---|---|
+| 2026-12-19 | BUG-001 (P0) | `apps/api/src/config/load-env.ts`, `apps/api/src/server.ts`, `apps/api/src/config/load-env.test.ts` | Nạp tự động `apps/api/.env` và `.env` gốc (không ghi đè env đã có) trước `parseApiEnv`; cảnh báo nếu thiếu `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`. | API reload tự động, `/reports/summary` chuyển `404` → `401`, dashboard tải 200 OK; unit test PASS. |
+| 2026-12-19 | BUG-002 (P1) | `apps/api/src/services/admin-users.ts`, `apps/api/src/routes/admin-users.ts`, `apps/web/src/features/admin-users/api-admin-users-client.ts`, `apps/web/src/pages/AdminUsersPage.tsx`, `apps/web/src/App.tsx`, `apps/web/src/main.tsx`, `apps/web/vite.config.ts` | Thêm `GET /admin/users` (Admin + AAL2), xây dựng `AdminUsersPage` đầy đủ (liệt kê, tìm kiếm, lọc vai trò, tạo tài khoản, đổi vai trò/chi nhánh, khóa/mở khóa), thay thế `ModulePlaceholderPage`. | Tạo tài khoản `e2e_UI_Staff_*` trên trình duyệt, reload xác nhận tồn tại; bundle < 250 KB gzip. |
+| 2026-12-19 | BUG-003 (P1) | `apps/web/src/pages/StaffPayslipsPage.tsx` | Tách state `loading`, hiển thị lỗi tiếng Việt rõ ràng + nút Thử lại, hết treo `"Đang tải..."` khi API trả 403/lỗi mạng. | Xác minh Manager mở `/staff/payslips` không treo loading; unit test PASS. |
+| 2026-12-19 | BUG-004 (P1) | `apps/web/src/layouts/navigation.ts`, `apps/web/src/layouts/AppShell.tsx` | Thêm `getDrawerNavForRole` và nút mở menu drawer trong header cho Staff (mọi màn hình) và Manager/Admin trên mobile (`< md`). | Xác minh trên 375px: Staff thấy KDS, Thu ngân, Kho, Quyền riêng tư; 0px tràn ngang. |
+| 2026-12-19 | BUG-005 (P2) | `apps/api/src/config/env.ts`, `apps/api/src/app.ts`, `apps/api/src/services/reports.ts` | Thêm `SUPABASE_ANON_KEY` vào `ApiEnv` và truyền vào `createSupabaseReportService` cho `createUserScopedClient`. | Typecheck + 76 API tests + live reports PASS. |
+| 2026-12-19 | BUG-006 (P2) | `apps/web/src/components/PwaRegistration.tsx` | Lưu interval ID vào `useRef` và `clearInterval` khi unmount. | Typecheck + build PASS. |
+| 2026-12-19 | BUG-007 (P3) | `apps/api/src/routes/admin-users.ts` | Thêm `pruneFailureTracker` và giới hạn tối đa 5000 entry cho `failureTracker` Map. | 18/18 `admin-users.test.ts` PASS. |

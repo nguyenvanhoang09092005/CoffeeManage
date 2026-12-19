@@ -16,6 +16,7 @@ import {
 } from '../features/operations/format';
 import { useOperations } from '../features/operations/operations-context';
 import type { OrderRecord, OrderStatus } from '../features/operations/types';
+import { useRealtimeDomain, useRealtimeManager } from '../realtime/RealtimeProvider';
 
 const KDS_STATUSES: OrderStatus[] = ['sent', 'preparing', 'ready'];
 
@@ -71,6 +72,7 @@ export default function KdsPage() {
   const { state } = useAuth();
   const { client } = useOperations();
   const queryClient = useQueryClient();
+  const realtimeManager = useRealtimeManager();
   const branchId = state.profile?.branchId ?? '';
   const isManagerUp = state.profile?.role === 'manager' || state.profile?.role === 'admin';
 
@@ -80,6 +82,7 @@ export default function KdsPage() {
   const [voidReason, setVoidReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const seenSentIdsRef = useRef<Set<string>>(new Set());
+  const initialLoadedRef = useRef(false);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
 
@@ -90,18 +93,32 @@ export default function KdsPage() {
     enabled: Boolean(branchId),
     queryFn: async () => {
       const rows = await client.listOrders(branchId, KDS_STATUSES);
+      let newSentCount = 0;
       for (const row of rows) {
-        if (row.status === 'sent') {
+        if (row.status === 'sent' && !seenSentIdsRef.current.has(row.id)) {
           seenSentIdsRef.current.add(row.id);
+          if (initialLoadedRef.current) {
+            newSentCount += 1;
+          }
+        }
+      }
+      initialLoadedRef.current = true;
+      if (newSentCount > 0) {
+        setChimeCount((c) => c + newSentCount);
+        if (soundEnabledRef.current) {
+          playOrderChime();
         }
       }
       return sortKdsOrders(rows);
     },
   });
 
-  // Realtime subscribe to orders filtered by branch_id and update local TanStack Query cache directly
+  // Centralized Realtime subscription (active when Supabase RealtimeManager is present)
+  useRealtimeDomain('ops', undefined, Boolean(branchId));
+
+  // Fallback for mock-client unit tests without a live Supabase RealtimeManager
   useEffect(() => {
-    if (!branchId) return;
+    if (!branchId || realtimeManager) return;
     const unsubscribe = client.subscribeBranchOrders(branchId, (event) => {
       const incoming = event.order;
       const isNewSentOrder =
@@ -127,7 +144,7 @@ export default function KdsPage() {
     });
 
     return unsubscribe;
-  }, [branchId, client, queryClient, queryKey]);
+  }, [branchId, client, queryClient, queryKey, realtimeManager]);
 
   const advanceMutation = useMutation({
     mutationFn: ({ orderId, to, reason }: { orderId: string; to: OrderStatus; reason?: string }) =>

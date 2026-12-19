@@ -3,6 +3,7 @@ import { Banknote, CheckCircle2, Lock, Printer, QrCode, RotateCcw, Wallet } from
 import { useMemo, useState } from 'react';
 import * as z from 'zod/v4-mini';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeDomain } from '../realtime/RealtimeProvider';
 import { PosNavTabs } from '../components/PosNavTabs';
 import { QrCodeSvg } from '../components/QrCodeSvg';
 import { ReceiptPrintView } from '../components/ReceiptPrintView';
@@ -90,6 +91,8 @@ export default function CashierPage() {
     enabled: Boolean(branchId),
     queryFn: () => client.listCashShifts(branchId),
   });
+
+  useRealtimeDomain('ops', undefined, Boolean(branchId));
 
   async function refreshCashierData() {
     await Promise.all([

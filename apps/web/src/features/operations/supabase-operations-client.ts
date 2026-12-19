@@ -408,7 +408,9 @@ export function createSupabaseOperationsClient(
               return;
             }
             void loadOrderWithItems(String(raw.id)).then((full) => {
-              onChange({ eventType, order: full ?? mapOrder(raw) });
+              if (full) {
+                onChange({ eventType, order: full });
+              }
             });
           },
         )

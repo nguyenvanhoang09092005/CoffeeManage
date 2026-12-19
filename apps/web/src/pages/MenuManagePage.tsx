@@ -3,6 +3,7 @@ import { ImagePlus, Plus, Power } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import * as z from 'zod/v4-mini';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeDomain } from '../realtime/RealtimeProvider';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -67,6 +68,8 @@ export default function MenuManagePage() {
     queryFn: () => client.listMenuItems(branchId, true),
     enabled: Boolean(branchId),
   });
+
+  useRealtimeDomain('ops', undefined, Boolean(branchId));
 
   const createCategoryMutation = useMutation({
     mutationFn: (payload: { name: string; sortOrder: number }) =>

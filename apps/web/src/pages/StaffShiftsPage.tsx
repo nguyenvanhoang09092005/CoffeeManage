@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/auth-context';
+import { useRealtimeManager, useRealtimeTables } from '../realtime/RealtimeProvider';
 import { Alert } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -110,17 +111,30 @@ export default function StaffShiftsPage() {
     }
   }, [branchId, client, userId, weekEnd, weekStart]);
 
+  const realtimeManager = useRealtimeManager();
+
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
+  useRealtimeTables(
+    'workforce',
+    ['shifts', 'leave_requests', 'shift_swaps'],
+    () => {
+      setRealtimeNotice('Lịch làm việc vừa được cập nhật tự động.');
+      void loadAll();
+    },
+    Boolean(branchId),
+  );
+
+  // Fallback for mock-client unit tests without live Supabase RealtimeManager
   useEffect(() => {
-    if (!branchId) return;
+    if (!branchId || realtimeManager) return;
     return client.subscribeChanges(branchId, (ev) => {
       setRealtimeNotice(ev.summary);
       void loadAll();
     });
-  }, [branchId, client, loadAll]);
+  }, [branchId, client, loadAll, realtimeManager]);
 
   const publishedShifts = useMemo(
     () => shifts.filter((s) => s.status === 'published'),

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from './auth/auth-context';
 import { getHomePathForRole } from './auth/role-home';
 import type { AuthClient } from './auth/types';
+import type { RealtimeClientLike } from './realtime/realtime-types';
 import { AttendanceProvider } from './features/attendance/attendance-context';
 import type { AttendanceClient } from './features/attendance/types';
 import { SchedulingProvider } from './features/scheduling/scheduling-context';
@@ -75,6 +76,7 @@ function RoleHomeRedirect() {
 export interface AppShellRouterProps {
   appEnv: string;
   authClient: AuthClient;
+  supabaseClient?: RealtimeClientLike;
   operationsClient?: OperationsClient;
   attendanceClient?: AttendanceClient;
   schedulingClient?: SchedulingClient;
@@ -91,6 +93,7 @@ export interface AppShellRouterProps {
 export function AppShellRouter({
   appEnv,
   authClient,
+  supabaseClient,
   operationsClient,
   attendanceClient,
   schedulingClient,
@@ -112,8 +115,9 @@ export function AppShellRouter({
         <Route path="/install" element={<InstallPwaPage />} />
         <Route path="/auth/confirm" element={<AuthConfirmPage />} />
 
-        <Route element={<RoleGuard allowedRoles={['staff', 'manager', 'admin']} />}>
-          <Route element={<AuthenticatedShell appEnv={appEnv} />}>
+        {/* Single persistent AuthenticatedShell (1 QueryClient + 1 RealtimeProvider) across all role routes */}
+        <Route element={<AuthenticatedShell appEnv={appEnv} supabaseClient={supabaseClient} />}>
+          <Route element={<RoleGuard allowedRoles={['staff', 'manager', 'admin']} />}>
             <Route path="/staff/order" element={<OrderPage />} />
             <Route path="/staff/kds" element={<KdsPage />} />
             <Route path="/staff/cashier" element={<CashierPage />} />
@@ -124,10 +128,8 @@ export function AppShellRouter({
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/account" element={<AccountPage />} />
           </Route>
-        </Route>
 
-        <Route element={<RoleGuard allowedRoles={['manager', 'admin']} />}>
-          <Route element={<AuthenticatedShell appEnv={appEnv} />}>
+          <Route element={<RoleGuard allowedRoles={['manager', 'admin']} />}>
             <Route path="/manager/menu" element={<MenuManagePage />} />
             <Route path="/manager/attendance" element={<ManagerAttendancePage />} />
             <Route path="/manager/overview" element={<ReportsDashboardPage />} />
@@ -136,10 +138,8 @@ export function AppShellRouter({
             <Route path="/manager/reports" element={<ReportsDashboardPage />} />
             <Route path="/manager/users" element={<AdminUsersPage />} />
           </Route>
-        </Route>
 
-        <Route element={<RoleGuard allowedRoles={['admin']} />}>
-          <Route element={<AuthenticatedShell appEnv={appEnv} />}>
+          <Route element={<RoleGuard allowedRoles={['admin']} />}>
             <Route path="/admin/overview" element={<ReportsDashboardPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
             <Route path="/admin/branches" element={<AdminBranchesPage />} />
@@ -187,6 +187,7 @@ export function AppShellRouter({
 export interface AppProps {
   appEnv: string;
   authClient: AuthClient;
+  supabaseClient?: RealtimeClientLike;
   operationsClient?: OperationsClient;
   attendanceClient?: AttendanceClient;
   schedulingClient?: SchedulingClient;
@@ -203,6 +204,7 @@ export interface AppProps {
 export function App({
   appEnv,
   authClient,
+  supabaseClient,
   operationsClient,
   attendanceClient,
   schedulingClient,
@@ -220,6 +222,7 @@ export function App({
       <AppShellRouter
         appEnv={appEnv}
         authClient={authClient}
+        supabaseClient={supabaseClient}
         operationsClient={operationsClient}
         attendanceClient={attendanceClient}
         schedulingClient={schedulingClient}
