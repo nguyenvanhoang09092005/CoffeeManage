@@ -13,6 +13,7 @@ import type {
   RecordWasteInput,
   StockLevelRecord,
   StockMovementRecord,
+  StockShortageRecord,
   StocktakeLineRecord,
   StocktakeRecord,
   SupplierRecord,
@@ -128,6 +129,25 @@ function mapMovement(r: Record<string, unknown>): StockMovementRecord {
   };
 }
 
+function mapShortage(r: Record<string, unknown>): StockShortageRecord {
+  return {
+    id: String(r.id),
+    branchId: String(r.branch_id),
+    itemId: String(r.item_id),
+    refType: String(r.ref_type ?? 'order'),
+    refId: String(r.ref_id),
+    qtyRequired: num(r.qty_required),
+    qtyDeducted: num(r.qty_deducted),
+    qtyShortage: num(r.qty_shortage),
+    unitCostVnd: num(r.unit_cost_vnd),
+    estimatedCostVnd: num(r.estimated_cost_vnd),
+    costUnknown: Boolean(r.cost_unknown),
+    status: String(r.status) as StockShortageRecord['status'],
+    reason: r.reason ? String(r.reason) : null,
+    createdAt: String(r.created_at),
+  };
+}
+
 export function createSupabaseInventoryClient(supabase: SupabaseClient): InventoryClient {
   return {
     async listSnapshot(branchId?: string): Promise<InventorySnapshot> {
@@ -157,8 +177,14 @@ export function createSupabaseInventoryClient(supabase: SupabaseClient): Invento
         .select('*')
         .order('created_at', { ascending: false })
         .limit(50);
+      const shortQ = supabase
+        .from('stock_shortages')
+        .select('*')
+        .eq('status', 'open')
+        .order('created_at', { ascending: false })
+        .limit(200);
 
-      const [itemsR, convR, supR, lvlR, batR, poR, polR, stR, stlR, mvR] = await Promise.all([
+      const [itemsR, convR, supR, lvlR, batR, poR, polR, stR, stlR, mvR, shortR] = await Promise.all([
         branchId ? itemsQ.eq('branch_id', branchId) : itemsQ,
         branchId ? convQ.eq('branch_id', branchId) : convQ,
         branchId ? supQ.eq('branch_id', branchId) : supQ,
@@ -169,9 +195,10 @@ export function createSupabaseInventoryClient(supabase: SupabaseClient): Invento
         branchId ? stQ.eq('branch_id', branchId) : stQ,
         stlQ,
         branchId ? mvQ.eq('branch_id', branchId) : mvQ,
+        branchId ? shortQ.eq('branch_id', branchId) : shortQ,
       ]);
 
-      for (const res of [itemsR, convR, supR, lvlR, batR, poR, polR, stR, stlR, mvR]) {
+      for (const res of [itemsR, convR, supR, lvlR, batR, poR, polR, stR, stlR, mvR, shortR]) {
         if (res.error) throw new Error(res.error.message);
       }
 
@@ -227,6 +254,7 @@ export function createSupabaseInventoryClient(supabase: SupabaseClient): Invento
         purchaseOrders,
         stocktakes,
         movements: ((mvR.data ?? []) as Record<string, unknown>[]).map(mapMovement),
+        openShortages: ((shortR.data ?? []) as Record<string, unknown>[]).map(mapShortage),
       };
     },
 
@@ -305,6 +333,14 @@ export function createSupabaseInventoryClient(supabase: SupabaseClient): Invento
         p_stocktake_id: input.stocktakeId,
         p_approve: input.approve,
         p_note: input.note ?? null,
+      });
+      if (error) throw new Error(error.message);
+    },
+
+    async resolveStockShortage(shortageId: string, note: string): Promise<void> {
+      const { error } = await supabase.rpc('resolve_stock_shortage', {
+        p_id: shortageId,
+        p_note: note,
       });
       if (error) throw new Error(error.message);
     },

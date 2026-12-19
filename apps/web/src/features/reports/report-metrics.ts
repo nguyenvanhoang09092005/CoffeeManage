@@ -102,6 +102,7 @@ export const REPORT_STATUS_THRESHOLDS = {
   targetWarnMinPct: 70,
   lateWarningMinCount: 3,
   missingPunchOutMaxCount: 0,
+  openStockShortagesMaxCount: 0,
   maxCustomRangeDays: 366,
 } as const;
 
@@ -556,14 +557,22 @@ export interface ExpiringBatchAlertItem {
   baseUnit: string;
 }
 
+export interface OpenStockShortagesSummary {
+  count: number;
+  estimatedCostVnd: number;
+  hasUnknownCost: boolean;
+}
+
 export interface InventoryAlertsData {
   lowStock: LowStockAlertItem[];
   expiringBatches: ExpiringBatchAlertItem[];
+  openShortages?: OpenStockShortagesSummary;
 }
 
 export const EMPTY_INVENTORY_ALERTS: InventoryAlertsData = {
   lowStock: [],
   expiringBatches: [],
+  openShortages: { count: 0, estimatedCostVnd: 0, hasUnknownCost: false },
 };
 
 export function extractInventoryAlerts(
@@ -620,7 +629,14 @@ export function extractInventoryAlerts(
   }
   expiringBatches.sort((a, b) => a.daysLeft - b.daysLeft);
 
-  return { lowStock, expiringBatches };
+  const openList = (snapshot.openShortages ?? []).filter((s) => s.status === 'open');
+  const openShortages: OpenStockShortagesSummary = {
+    count: openList.length,
+    estimatedCostVnd: openList.reduce((acc, s) => acc + Math.max(0, Math.round(s.estimatedCostVnd)), 0),
+    hasUnknownCost: openList.some((s) => s.costUnknown),
+  };
+
+  return { lowStock, expiringBatches, openShortages };
 }
 
 interface CacheEntry {
@@ -699,6 +715,9 @@ export interface StoreStatusResult {
   reconciliationStatus: ReconciliationStatus;
   foodCostOver: boolean;
   laborCostOver: boolean;
+  openShortagesCount: number;
+  openShortagesEstimatedCostVnd: number;
+  openShortagesHasUnknownCost: boolean;
   targetProgress: TargetProgressResult;
   alerts: ActionAlertItem[];
   missingDataReasons: string[];
@@ -861,6 +880,30 @@ export function computeStoreStatus(input: StoreStatusInput): StoreStatusResult {
     });
   }
 
+  // 9b. WARNING: Open stock shortages awaiting reconciliation
+  const openShortages = input.canViewInventory ? input.inventoryAlerts?.openShortages : undefined;
+  const openShortagesCount = openShortages?.count ?? 0;
+  const openShortagesEstimatedCostVnd = openShortages?.estimatedCostVnd ?? 0;
+  const openShortagesHasUnknownCost = openShortages?.hasUnknownCost ?? false;
+  if (openShortagesCount > REPORT_STATUS_THRESHOLDS.openStockShortagesMaxCount) {
+    const costPhrase =
+      openShortagesHasUnknownCost && openShortagesEstimatedCostVnd <= 0
+        ? 'chưa rõ giá vốn'
+        : openShortagesHasUnknownCost
+          ? `ước tính giá vốn thiếu ≈ ${formatFullVnd(openShortagesEstimatedCostVnd)} (có mục chưa rõ giá vốn)`
+          : `ước tính giá vốn thiếu ≈ ${formatFullVnd(openShortagesEstimatedCostVnd)}`;
+    alerts.push({
+      id: 'stock-shortages-open',
+      severity: 'warning',
+      category: 'inventory',
+      title: `${openShortagesCount} mục thiếu hụt tồn kho chưa đối chiếu, ${costPhrase}`,
+      detail: 'Tồn kho hệ thống có thể cao hơn thực tế và giá vốn có thể thấp hơn thực tế cho tới khi đối chiếu xong',
+      thresholdText: `Ngưỡng ${REPORT_STATUS_THRESHOLDS.openStockShortagesMaxCount} mục mở`,
+      actionLabel: 'Xem kho',
+      actionTo: inventoryPath,
+    });
+  }
+
   // 10. WARNING: Late count >= threshold
   if (input.lateCount >= REPORT_STATUS_THRESHOLDS.lateWarningMinCount) {
     alerts.push({
@@ -899,6 +942,9 @@ export function computeStoreStatus(input: StoreStatusInput): StoreStatusResult {
     reconciliationStatus: input.reconciliationStatus,
     foodCostOver,
     laborCostOver,
+    openShortagesCount,
+    openShortagesEstimatedCostVnd,
+    openShortagesHasUnknownCost,
     targetProgress: input.targetProgress,
   };
 

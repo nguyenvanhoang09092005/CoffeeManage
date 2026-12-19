@@ -1022,4 +1022,38 @@ describe('E. Review-driven fixes & single source of truth', () => {
     expect(warnOnly.level).toBe('warning');
     expect(warnOnly.summary.startsWith('4 cần chú ý — ')).toBe(true);
   });
+
+  it('0014-2d: computeStoreStatus emits warning & ActionRequiredList alert for open stock_shortages (known cost & cost_unknown)', () => {
+    const known = computeStoreStatus(
+      makeBaseStatusInput({
+        inventoryAlerts: {
+          lowStock: [],
+          expiringBatches: [],
+          openShortages: { count: 2, estimatedCostVnd: 45_000, hasUnknownCost: false },
+        },
+      }),
+    );
+    expect(known.level).toBe('warning');
+    expect(known.openShortagesCount).toBe(2);
+    const alertKnown = known.alerts.find((a) => a.id === 'stock-shortages-open');
+    expect(alertKnown).toBeDefined();
+    expect(alertKnown?.severity).toBe('warning');
+    expect(alertKnown?.title).toContain('2 mục thiếu hụt tồn kho chưa đối chiếu');
+    expect(alertKnown?.title).toContain('ước tính giá vốn thiếu ≈');
+    expect(alertKnown?.actionTo).toBe('/manager/inventory');
+
+    const unknown = computeStoreStatus(
+      makeBaseStatusInput({
+        inventoryAlerts: {
+          lowStock: [],
+          expiringBatches: [],
+          openShortages: { count: 1, estimatedCostVnd: 0, hasUnknownCost: true },
+        },
+      }),
+    );
+    expect(unknown.level).toBe('warning');
+    expect(unknown.openShortagesHasUnknownCost).toBe(true);
+    const alertUnknown = unknown.alerts.find((a) => a.id === 'stock-shortages-open');
+    expect(alertUnknown?.title).toContain('1 mục thiếu hụt tồn kho chưa đối chiếu, chưa rõ giá vốn');
+  });
 });

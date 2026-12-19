@@ -329,6 +329,16 @@ export const KpiCardsGrid = memo(function KpiCardsGrid({
             <span className="text-[11px] opacity-90">Ngưỡng ≤ {targets.foodCostMaxPct}%</span>
           </div>
 
+          {storeStatus.openShortagesCount > 0 ? (
+            <p
+              data-testid="food-cost-shortage-note"
+              className="rounded-md border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-2 py-1.5 text-[11px] text-[var(--status-warn)]"
+            >
+              Lưu ý: còn {storeStatus.openShortagesCount} mục thiếu hụt tồn kho mở — giá vốn có thể
+              thấp hơn thực tế cho tới khi đối chiếu kho.
+            </p>
+          ) : null}
+
           {metrics.compareFoodCostPct !== null && metrics.foodCostPct !== null ? (
             <p className="text-[11px] text-muted-foreground">
               Kỳ mốc: Food cost {formatPctVN(metrics.compareFoodCostPct, 1)}

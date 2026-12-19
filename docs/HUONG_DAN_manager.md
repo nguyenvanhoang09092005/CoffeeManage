@@ -17,6 +17,7 @@
 ## 4. Quản lý kho nguyên liệu (`/inventory`)
 - **Nhập kho**: Ghi đúng nhà cung cấp, số lượng, đơn giá nhập (VND) và **hạn sử dụng** để hệ thống tự xuất theo thứ tự **FEFO** (hết hạn trước xuất trước).
 - **Kiểm kê cuối ngày/tuần**: Nhập số đếm thực tế; hệ thống tự tính chênh lệch. Chênh lệch lớn (> 500.000đ) sẽ chuyển Admin duyệt.
+- **Đối chiếu thiếu hụt tồn kho (`stock_shortages`)**: Khi bán hàng vượt tồn sổ sách, đơn vẫn thanh toán bình thường để không gián đoạn quầy, còn phần thiếu được ghi vào danh sách thiếu hụt trạng thái mở (`open`). **Sau khi nhập kho bù hoặc kiểm kê, quản lý bắt buộc phải đóng các thiếu hụt tương ứng** (kèm ghi chú 3–300 ký tự). **Cho tới lúc đó, tồn kho trên hệ thống có thể cao hơn thực tế** và giá vốn (Food cost) trên báo cáo có thể thấp hơn thực tế.
 - Không tự ý xóa phiếu nhập/xuất cũ — nếu nhập sai hãy tạo phiếu điều chỉnh có ghi chú lý do.
 
 ## 5. Vận hành bán hàng & hủy đơn (`/orders`, `/kds`)

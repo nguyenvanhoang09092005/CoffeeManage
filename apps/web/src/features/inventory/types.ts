@@ -126,6 +126,23 @@ export interface StockMovementRecord {
   createdAt: string;
 }
 
+export interface StockShortageRecord {
+  id: string;
+  branchId: string;
+  itemId: string;
+  refType: string;
+  refId: string;
+  qtyRequired: number;
+  qtyDeducted: number;
+  qtyShortage: number;
+  unitCostVnd: number;
+  estimatedCostVnd: number;
+  costUnknown: boolean;
+  status: 'open' | 'resolved' | 'voided';
+  reason: string | null;
+  createdAt: string;
+}
+
 export interface InventorySnapshot {
   items: InventoryItemRecord[];
   conversions: UnitConversionRecord[];
@@ -135,6 +152,7 @@ export interface InventorySnapshot {
   purchaseOrders: PurchaseOrderRecord[];
   stocktakes: StocktakeRecord[];
   movements: StockMovementRecord[];
+  openShortages?: StockShortageRecord[];
 }
 
 export interface CreatePurchaseOrderInput {
@@ -201,4 +219,5 @@ export interface InventoryClient {
   transferStock(input: TransferStockInput): Promise<void>;
   createStocktake(input: CreateStocktakeInput): Promise<void>;
   approveStocktake(input: ApproveStocktakeInput): Promise<void>;
+  resolveStockShortage?(shortageId: string, note: string): Promise<void>;
 }
