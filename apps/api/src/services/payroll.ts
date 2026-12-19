@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AuditRecordInput, AuthActor } from './admin-users.js';
 import {
   calculatePayslip,
@@ -98,7 +98,7 @@ export interface PayrollPeriodSummary {
   approval_note: string | null;
   locked_by: string | null;
   locked_at: string | null;
-  legal_params_unverified: number;
+  legal_params_unverified?: number;
   created_at: string;
 }
 

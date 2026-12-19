@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **FIX-CLEANUP hoàn tất** (`fixcleanup-done`); `test:live` đạt **18 PASS / 0 FAIL / 0 SKIP**; P10 đã xong phần mã nguồn (`p10-done`)
-- **Task kế tiếp (đúng 1 việc):** Chỉnh Dashboard (tắt public signup, đặt Site/Redirect URL), xoay/đổi key Supabase rồi chuẩn bị triển khai VPS thật (Go-Live P9/P10)
+- Phase hiện tại: **AUD-001/002/003 + 0014 shortages hoàn tất** (`0011`–`0014` đã áp dụng lên dev, 302/302 unit test + DB & concurrency tests xanh); dừng chờ **AUD-005 (aal2)** khi người dùng báo "đã đăng ký TOTP admin"
+- **Task kế tiếp (đúng 1 việc):** Chờ người dùng báo "đã đăng ký TOTP admin" để triển khai AUD-005 (aal2); sau đó chuẩn bị Go-Live VPS thật (P9/P10)
 - Cập nhật lần cuối: 2026-12-19
 - Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
 
@@ -20,6 +20,7 @@
 - [x] P10 Deploy + backup + giám sát + hiệu năng + UAT (`p10-done`)
 - [x] FIX-LOGIN + E2E-LIVE: sửa lỗi 422 MFA enroll + CSP env dir, `diagnose:live` 14/14 PASS, `test:live` 17 PASS / 0 FAIL / 1 SKIP, `docs/LIVE_TEST_REPORT.md` (`fixlogin-done`)
 - [x] FIX-CLEANUP: sửa `scripts/cleanup-e2e.mjs` theo schema thật (`item_id`), `SAVEPOINT` + `try/catch` từng bước, xác minh 9/9 trigger bật lại, dọn sạch `e2e_*` = 0, `test:live` **18 PASS / 0 FAIL / 0 SKIP** (`fixcleanup-done`)
+- [x] AUDIT-P0 (AUD-001/002/003 + 0014): áp dụng `0011`–`0014` lên dev, `pay_and_complete_order`, thu hồi `record_payment`, UI "Chưa mở ca két", `save_payroll_calculation` + chặn duyệt stale payslip + banner `legal_params_unverified`, `stock_shortages` + `resolve_stock_shortage` + cảnh báo dashboard Food cost (AUD-005 dừng chờ TOTP admin)
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).
@@ -44,6 +45,7 @@
 
 ## Backlog (ý tưởng ngoài phạm vi hiện tại)
 - [P8+] Cấu hình tài khoản ngân hàng VietQR thật theo chi nhánh và tích hợp adapter HĐĐT thật (VNPT/Viettel/MISA) vào `InvoiceProvider` sau khi chủ quán chốt.
+- [AUD-002+] Hoàn tiền mặt cho đơn thuộc ca két đã đóng làm thay đổi số liệu ca đã đóng; nên ghi khoản hoàn vào ca két đang mở.
 
 ## Vấn đề mở cần người dùng quyết
 - Cung cấp thông tin hạ tầng thay cho placeholder: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.

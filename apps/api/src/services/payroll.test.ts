@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createSupabasePayrollService, PayrollError } from './payroll.js';
-import type { AuthActor } from '../lib/auth.js';
+import type { AuthActor } from './admin-users.js';
 
 const ADMIN_ACTOR: AuthActor = {
   id: '00000000-0000-4000-8000-0000000000a1',
   role: 'admin',
   branchId: '11111111-1111-4000-8000-000000000001',
   aal: 'aal2',
-  amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }],
-  email: 'admin@test.local',
+  isActive: true,
+  passwordAuthAt: Math.floor(Date.now() / 1000),
 };
 
 const BRANCH_ID = '11111111-1111-4000-8000-000000000001';

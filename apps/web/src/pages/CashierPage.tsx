@@ -127,13 +127,14 @@ export default function CashierPage() {
   const selectedOrder =
     servedOrders.find((o) => o.id === selectedOrderId) ?? servedOrders[0] ?? null;
 
+  const selectedOrderKeyId = selectedOrder?.id ?? null;
   const paymentIdempotencyKey = useMemo(() => {
-    if (!selectedOrder) return null;
+    if (!selectedOrderKeyId) return null;
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
       return crypto.randomUUID();
     }
     return null;
-  }, [selectedOrder?.id]);
+  }, [selectedOrderKeyId]);
 
   const cashTenderedInt = useMemo(() => {
     const parsed = Number.parseInt(cashTenderedRaw, 10);
