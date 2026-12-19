@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -66,9 +67,18 @@ export default function AdminPayrollPage() {
     }, `Bảng lương kỳ ${period.period_code}`);
   }
 
+  const hasUnverifiedLegalParams = periods.some((p) => (p.legal_params_unverified ?? 0) > 0);
+
   return (
     <section className="mx-auto max-w-4xl space-y-4">
       <h1 className="text-xl font-bold">Bảng lương &amp; duyệt kỳ lương</h1>
+      {hasUnverifiedLegalParams ? (
+        <Alert variant="destructive" data-testid="unverified-legal-params-banner">
+          <AlertDescription>
+            Tham số pháp lý chưa được xác nhận, không dùng cho chi trả thật
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <p className="text-sm text-muted-foreground">
         Quy trình: Nháp → Quản lý rà giờ công → Admin duyệt (MFA + nhập lại mật khẩu) → Khóa. Kỳ đã khóa
         không sửa được; sai sót điều chỉnh ở kỳ sau.

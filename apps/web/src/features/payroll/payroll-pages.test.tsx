@@ -107,4 +107,32 @@ describe('AdminPayrollPage', () => {
     await waitFor(() => expect(client.reauthenticate).toHaveBeenCalledWith('Secret#Pass123', '123456'));
     await waitFor(() => expect(client.approvePeriod).toHaveBeenCalledWith('p1'));
   });
+
+  it('AUD-003: renders unverified legal params warning banner when legal_params_unverified > 0', async () => {
+    const client = createClient({
+      listPeriods: vi.fn(async () => [{ ...PERIOD, legal_params_unverified: 3 }]),
+    });
+    render(
+      <PayrollProvider client={client}>
+        <AdminPayrollPage />
+      </PayrollProvider>,
+    );
+    const banner = await screen.findByTestId('unverified-legal-params-banner');
+    expect(banner.textContent).toContain(
+      'Tham số pháp lý chưa được xác nhận, không dùng cho chi trả thật',
+    );
+  });
+
+  it('AUD-003: hides unverified legal params warning banner when legal_params_unverified is 0', async () => {
+    const client = createClient({
+      listPeriods: vi.fn(async () => [{ ...PERIOD, legal_params_unverified: 0 }]),
+    });
+    render(
+      <PayrollProvider client={client}>
+        <AdminPayrollPage />
+      </PayrollProvider>,
+    );
+    expect(await screen.findByText(/2026-10 · CN1/)).toBeTruthy();
+    expect(screen.queryByTestId('unverified-legal-params-banner')).toBeNull();
+  });
 });

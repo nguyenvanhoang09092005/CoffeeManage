@@ -98,6 +98,7 @@ export interface PayrollPeriodSummary {
   approval_note: string | null;
   locked_by: string | null;
   locked_at: string | null;
+  legal_params_unverified: number;
   created_at: string;
 }
 
@@ -255,6 +256,7 @@ interface PeriodRow {
   approval_note: string | null;
   locked_by: string | null;
   locked_at: string | null;
+  legal_snapshot?: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -328,10 +330,13 @@ function isWeekendDate(isoDate: string): boolean {
 export function createSupabasePayrollService(
   supabaseUrl: string,
   serviceRoleKey: string,
+  clientOverride?: SupabaseClient,
 ): PayrollService {
-  const supabase = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
+  const supabase =
+    clientOverride ??
+    createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
 
   async function writeAudit(entry: AuditRecordInput): Promise<void> {
     const { error } = await supabase.from('audit_log').insert(entry);
@@ -419,6 +424,13 @@ export function createSupabasePayrollService(
 
   function mapPeriodSummary(row: PeriodRow, branchMap: Map<string, BranchRow>): PayrollPeriodSummary {
     const branch = branchMap.get(row.branch_id);
+    const snap = (row.legal_snapshot ?? {}) as Record<string, unknown>;
+    const legalParamsUnverified =
+      typeof snap.legal_params_unverified === 'number'
+        ? snap.legal_params_unverified
+        : Array.isArray(snap.needs_verification_keys)
+          ? snap.needs_verification_keys.length
+          : 0;
     return {
       id: row.id,
       branch_id: row.branch_id,
@@ -436,6 +448,7 @@ export function createSupabasePayrollService(
       approval_note: row.approval_note,
       locked_by: row.locked_by,
       locked_at: row.locked_at,
+      legal_params_unverified: legalParamsUnverified,
       created_at: row.created_at,
     };
   }
@@ -987,7 +1000,7 @@ export function createSupabasePayrollService(
         deductionsByUser.set(ded.user_id, list);
       }
 
-      const savedPayslipRows: PayslipRow[] = [];
+      const payslipsPayload: Array<Record<string, unknown>> = [];
 
       for (const [userId, contract] of activeContractByUser.entries()) {
         const att = attendanceByUser.get(userId) ?? {
@@ -1045,78 +1058,70 @@ export function createSupabasePayrollService(
           legal,
         );
 
-        const { data: upserted, error: upsertError } = await supabase
-          .from('payslips')
-          .upsert(
-            {
-              period_id: periodId,
-              branch_id: periodRow.branch_id,
-              user_id: userId,
-              contract_id: contract.id,
-              pay_type: contract.pay_type,
-              worked_minutes: att.worked_minutes,
-              ot_weekday_minutes: att.ot_weekday_minutes,
-              ot_weekend_minutes: att.ot_weekend_minutes,
-              ot_holiday_minutes: att.ot_holiday_minutes,
-              night_minutes: att.night_minutes,
-              gross_vnd: calc.gross_vnd,
-              insurance_employee_vnd: calc.insurance_employee_vnd,
-              insurance_employer_vnd: calc.insurance_employer_vnd,
-              taxable_income_vnd: calc.taxable_income_vnd,
-              pit_vnd: calc.pit_vnd,
-              advances_vnd: calc.advances_vnd,
-              deductions_vnd: calc.deductions_vnd,
-              net_vnd: calc.net_vnd,
-              warnings: calc.warnings,
-              calculation_meta: {
-                rounding_rule: calc.rounding_rule,
-                hourly_rate_vnd: calc.hourly_rate_vnd,
-                effective_date: legal.effective_date,
-              },
-            },
-            { onConflict: 'period_id,user_id' },
-          )
-          .select('*')
-          .single();
-
-        if (upsertError) {
-          if (upsertError.message.includes('payroll period locked')) {
-            throw new PayrollError(409, 'PERIOD_LOCKED', 'Kỳ lương đã khóa');
-          }
-          throw new Error(`Failed to upsert payslip: ${upsertError.message}`);
-        }
-
-        const payslipRow = upserted as PayslipRow;
-        const { error: delLinesError } = await supabase
-          .from('payslip_lines')
-          .delete()
-          .eq('payslip_id', payslipRow.id);
-        if (delLinesError) throw new Error(delLinesError.message);
-
-        if (calc.lines.length > 0) {
-          const { error: insLinesError } = await supabase.from('payslip_lines').insert(
-            calc.lines.map((line) => ({
-              payslip_id: payslipRow.id,
-              period_id: periodId,
-              user_id: userId,
-              kind: line.kind,
-              code: line.code,
-              label: line.label,
-              amount_vnd: line.amount_vnd,
-              source: line.source,
-              sort_order: line.sort_order,
-            })),
-          );
-          if (insLinesError) throw new Error(insLinesError.message);
-        }
-
-        savedPayslipRows.push(payslipRow);
+        payslipsPayload.push({
+          user_id: userId,
+          contract_id: contract.id,
+          pay_type: contract.pay_type,
+          worked_minutes: att.worked_minutes,
+          ot_weekday_minutes: att.ot_weekday_minutes,
+          ot_weekend_minutes: att.ot_weekend_minutes,
+          ot_holiday_minutes: att.ot_holiday_minutes,
+          night_minutes: att.night_minutes,
+          gross_vnd: calc.gross_vnd,
+          insurance_employee_vnd: calc.insurance_employee_vnd,
+          insurance_employer_vnd: calc.insurance_employer_vnd,
+          taxable_income_vnd: calc.taxable_income_vnd,
+          pit_vnd: calc.pit_vnd,
+          advances_vnd: calc.advances_vnd,
+          deductions_vnd: calc.deductions_vnd,
+          net_vnd: calc.net_vnd,
+          warnings: calc.warnings,
+          calculation_meta: {
+            rounding_rule: calc.rounding_rule,
+            hourly_rate_vnd: calc.hourly_rate_vnd,
+            effective_date: legal.effective_date,
+          },
+          lines: calc.lines.map((line) => ({
+            kind: line.kind,
+            code: line.code,
+            label: line.label,
+            amount_vnd: line.amount_vnd,
+            source: line.source,
+            sort_order: line.sort_order,
+          })),
+        });
       }
 
-      await supabase
-        .from('payroll_periods')
-        .update({ legal_snapshot: legal })
-        .eq('id', periodId);
+      if (payslipsPayload.length === 0) {
+        throw new PayrollError(
+          400,
+          'NO_ACTIVE_CONTRACTS',
+          'Không có nhân viên nào có hợp đồng hiệu lực trong kỳ lương này',
+        );
+      }
+
+      const legalSnapshot = {
+        ...legal,
+        legal_params_unverified: legal.needs_verification_keys.length,
+      };
+
+      const { data: rpcSaved, error: rpcError } = await supabase.rpc('save_payroll_calculation', {
+        p_period_id: periodId,
+        p_legal_snapshot: legalSnapshot,
+        p_payslips: payslipsPayload,
+      });
+
+      if (rpcError) {
+        if (
+          rpcError.message.includes('payroll period locked') ||
+          rpcError.message.includes('payroll period finalized')
+        ) {
+          throw new PayrollError(409, 'PERIOD_LOCKED', 'Kỳ lương đã duyệt hoặc khóa');
+        }
+        throw new Error(`Failed to save payroll calculation: ${rpcError.message}`);
+      }
+
+      const savedPayslipRows = (rpcSaved ?? []) as PayslipRow[];
 
       await writeAudit({
         actor: actor.id,
@@ -1129,12 +1134,16 @@ export function createSupabasePayrollService(
         new_data: {
           payslips_count: savedPayslipRows.length,
           rounding_rule: ROUNDING_RULE,
+          legal_params_unverified: legal.needs_verification_keys.length,
           needs_verification_keys: legal.needs_verification_keys,
         },
       });
 
       return {
-        period: summary,
+        period: {
+          ...summary,
+          legal_params_unverified: legal.needs_verification_keys.length,
+        },
         payslips: await hydratePayslips(savedPayslipRows),
       };
     },
@@ -1156,6 +1165,32 @@ export function createSupabasePayrollService(
         );
       }
 
+      const { data: periodPayslips, error: psErr } = await supabase
+        .from('payslips')
+        .select('id, warnings')
+        .eq('period_id', periodId);
+
+      if (psErr) throw new Error(`Failed to inspect payslips before approve: ${psErr.message}`);
+
+      const staleCount = ((periodPayslips ?? []) as Array<{ warnings: unknown }>).filter((p) => {
+        if (!Array.isArray(p.warnings)) return false;
+        return p.warnings.some(
+          (w) =>
+            w === 'stale_payslip_not_deleted_requires_review' ||
+            (typeof w === 'object' &&
+              w !== null &&
+              (w as { code?: unknown }).code === 'stale_payslip_not_deleted_requires_review'),
+        );
+      }).length;
+
+      if (staleCount > 0) {
+        throw new PayrollError(
+          409,
+          'STALE_PAYSLIPS_REQUIRE_REVIEW',
+          `Không thể duyệt kỳ lương: còn ${staleCount} phiếu lương cũ cần rà soát (stale_payslip_not_deleted_requires_review). Vui lòng xử lý các phiếu lương này trước khi duyệt.`,
+        );
+      }
+
       const { data, error } = await supabase
         .from('payroll_periods')
         .update({
@@ -1168,7 +1203,12 @@ export function createSupabasePayrollService(
         .select('*')
         .single();
 
-      if (error) throw new Error(`Failed to approve payroll period: ${error.message}`);
+      if (error) {
+        if (error.message.includes('stale_payslip_not_deleted_requires_review')) {
+          throw new PayrollError(409, 'STALE_PAYSLIPS_REQUIRE_REVIEW', error.message);
+        }
+        throw new Error(`Failed to approve payroll period: ${error.message}`);
+      }
       await writeAudit({
         actor: actor.id,
         actor_role: actor.role,

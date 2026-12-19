@@ -9,6 +9,7 @@ export interface PayrollPeriod {
   period_start: string;
   period_end: string;
   status: PayrollStatus;
+  legal_params_unverified?: number;
 }
 
 export interface PayslipLine {
