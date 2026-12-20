@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { usePayroll } from '../features/payroll/payroll-context';
 import { formatMinutes, formatVnd } from '../features/payroll/payroll-format';
 import type { Payslip } from '../features/payroll/types';
+import { useRefreshFallback } from '../realtime/use-refresh-fallback';
 
 export default function StaffPayslipsPage() {
   const client = usePayroll();
@@ -35,16 +36,8 @@ export default function StaffPayslipsPage() {
     void loadPayslips();
   }, [loadPayslips]);
 
-  // Payslips are never streamed over Realtime; safely refresh via authenticated API when returning to tab
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (!document.hidden) {
-        void loadPayslips();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [loadPayslips]);
+  // Payroll periods were pruned; keep locked payslips current without streaming salary data.
+  useRefreshFallback(loadPayslips, true, 45000);
 
   async function download(slip: Payslip) {
     try {

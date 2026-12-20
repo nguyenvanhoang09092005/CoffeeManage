@@ -18,14 +18,28 @@ coverage/
 # Logs
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# Local tooling / OS files
+# Release archives
+web-dist.tar.gz
+
+# Local tooling / IDE / OS files
 tmp/
 supabase/.temp/
 .github/modernize/**
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
 .DS_Store
 Thumbs.db
+Desktop.ini
 *.local
+__pycache__/
+*.pyc
 
 # Graphify internal caches & generated HTML viewer (keep graph.json, GRAPH_REPORT.md, manifest.json)
 graphify-out/cache/

@@ -127,12 +127,17 @@ describe('P10 deployment, backup, monitoring, perf & UAT deliverables', () => {
     expect(migrateScript).toContain('supabase/migrations');
   });
 
-  it('provides k6 load test for 50 concurrent order devices with p95 < 500ms threshold', () => {
+  it('provides the measured Free-tier stepped baseline with a 1.5s p95 guardrail', () => {
     const k6Script = readRepoFile('tests/perf/order-load.js');
-
-    expect(k6Script).toContain('50');
-    expect(k6Script).toMatch(/p\(95\)\s*<\s*500/);
-    expect(k6Script).toMatch(/orders|order/i);
+    const executable = k6Script.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(executable).toMatch(/executor:\s*'ramping-vus'/);
+    for (const target of [5, 10, 20, 50, 100]) {
+      expect(executable).toMatch(new RegExp(`target:\\s*${target}\\s*}`));
+    }
+    expect(executable).toContain("__ENV.LOAD_ALLOW_HIGH_VUS === '1'");
+    expect(executable).toMatch(/http_req_duration:\s*\[\s*'p\(95\)<1500'\s*\]/);
+    expect(executable).toMatch(/http_req_failed:\s*\[\s*'rate<0\.01'\s*\]/);
+    expect(executable).toContain('/rest/v1/rpc/submit_order');
   });
 
   it('provides UAT scenarios with anonymized data and 1-page guides for admin, manager, and staff', () => {

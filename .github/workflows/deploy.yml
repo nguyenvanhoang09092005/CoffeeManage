@@ -20,6 +20,7 @@ jobs:
   build-and-scan:
     name: Build Web & API Image + Trivy Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     outputs:
       image_ref: ${{ steps.meta.outputs.image_ref }}
     steps:
@@ -40,9 +41,12 @@ jobs:
 
       - name: Compute image reference
         id: meta
+        env:
+          INPUT_IMAGE_TAG: ${{ github.event.inputs.image_tag || github.sha }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
-          TAG="${{ github.event.inputs.image_tag || github.sha }}"
-          OWNER_LOWER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          TAG="${INPUT_IMAGE_TAG}"
+          OWNER_LOWER="$(echo "${REPO_OWNER}" | tr '[:upper:]' '[:lower:]')"
           IMAGE_REF="ghcr.io/${OWNER_LOWER}/coffee-manage-api:${TAG}"
           echo "image_ref=${IMAGE_REF}" >> "$GITHUB_OUTPUT"
 
@@ -50,7 +54,7 @@ jobs:
         run: docker build -f deploy/Dockerfile.api -t "${{ steps.meta.outputs.image_ref }}" .
 
       - name: Scan API image with Trivy (HIGH/CRITICAL fail-closed)
-        uses: aquasecurity/trivy-action@b6643a29fcbd7f34b6997bc6f211d04176947c36 # 0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.meta.outputs.image_ref }}
           severity: HIGH,CRITICAL
@@ -74,6 +78,7 @@ jobs:
   deploy:
     name: Migrate & Deploy via Restricted SSH Key (Auto-Rollback)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: build-and-scan
     environment: production
     steps:
@@ -108,6 +113,9 @@ jobs:
           PORT="${SERVER_PORT:-2222}"
           SSH_OPTS="-i $HOME/.ssh/deploy_key -p ${PORT} -o StrictHostKeyChecking=yes -o BatchMode=yes"
 
+          # Ensure staging directory exists on target server
+          ssh ${SSH_OPTS} "${SERVER_USER}@${SERVER_HOST}" "mkdir -p /opt/cafe-erp/staging"
+
           # Sync additive migrations, deploy scripts, compose & web bundle
           scp -P "${PORT}" -i "$HOME/.ssh/deploy_key" -o StrictHostKeyChecking=yes \
             web-dist.tar.gz deploy/docker-compose.prod.yml deploy/Caddyfile deploy/kong.yml \
@@ -119,8 +127,8 @@ jobs:
             "${SERVER_USER}@${SERVER_HOST}:/opt/cafe-erp/staging/"
 
           # Execute additive migrations first, then pull/up, verify /healthz, rollback on failure
-          ssh ${SSH_OPTS} "${SERVER_USER}@${SERVER_HOST}" \
-            "echo '${GHCR_TOKEN}' | docker login ghcr.io -u '${GHCR_USER}' --password-stdin && \
+          printf '%s' "${GHCR_TOKEN}" | ssh ${SSH_OPTS} "${SERVER_USER}@${SERVER_HOST}" \
+            "docker login ghcr.io -u '${GHCR_USER}' --password-stdin && \
              chmod +x /opt/cafe-erp/staging/migrate.sh /opt/cafe-erp/staging/deploy.sh && \
              /opt/cafe-erp/staging/migrate.sh /opt/cafe-erp/staging/migrations && \
              /opt/cafe-erp/staging/deploy.sh '${IMAGE_REF}'"

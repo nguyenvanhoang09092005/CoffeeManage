@@ -1,10 +1,11 @@
-import { Download, History, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Download, History, ShieldAlert } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { useRefreshFallback } from '../realtime/use-refresh-fallback';
 import {
   translateAdminUserError,
   useAdminUsers,
@@ -17,6 +18,7 @@ export default function AdminAuditPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
 
   const [entity, setEntity] = useState('');
   const [action, setAction] = useState('');
@@ -40,12 +42,14 @@ export default function AdminAuditPage() {
       setError(translateAdminUserError(err));
     } finally {
       setLoading(false);
+      setLastUpdatedAt(new Date().toISOString());
     }
   }, [client, entity, action, fromDate, toDate]);
 
   useEffect(() => {
     void loadLogs();
   }, [loadLogs]);
+  useRefreshFallback(loadLogs, true, 45_000);
 
   async function handleExport() {
     if (!client.exportAuditLogsCsv) return;
@@ -85,10 +89,10 @@ export default function AdminAuditPage() {
             cài đặt.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => void loadLogs()} disabled={loading}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Làm mới
-          </Button>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            Tự cập nhật · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+          </span>
           <Button size="sm" onClick={() => void handleExport()} disabled={exporting || loading}>
             <Download className="h-4 w-4" aria-hidden="true" />
             {exporting ? 'Đang xuất...' : 'Xuất CSV (ghi audit)'}

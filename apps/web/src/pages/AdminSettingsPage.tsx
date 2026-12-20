@@ -1,4 +1,4 @@
-import { Eye, EyeOff, RefreshCw, Save, Settings, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, Save, Settings, ShieldAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { useRefreshFallback } from '../realtime/use-refresh-fallback';
 import {
   translateAdminUserError,
   useAdminUsers,
@@ -19,6 +20,7 @@ export default function AdminSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
 
   const [requireApproval, setRequireApproval] = useState(true);
   const [dailyLimit, setDailyLimit] = useState('10');
@@ -48,12 +50,14 @@ export default function AdminSettingsPage() {
       setError(translateAdminUserError(err));
     } finally {
       setLoading(false);
+      setLastUpdatedAt(new Date().toISOString());
     }
   }, [client]);
 
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
+  useRefreshFallback(loadSettings, true, 45_000);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -132,9 +136,9 @@ export default function AdminSettingsPage() {
             (chỉ Admin + MFA AAL2).
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void loadSettings()} disabled={loading}>
-          <RefreshCw className="h-4 w-4" aria-hidden="true" /> Làm mới
-        </Button>
+        <span className="text-xs text-muted-foreground">
+          Tự cập nhật · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+        </span>
       </div>
 
       {error ? (

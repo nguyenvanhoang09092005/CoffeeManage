@@ -139,7 +139,7 @@ function makeReportsClient(): ReportsClient {
 }
 
 describe('ReportsDashboardPage (P8)', () => {
-  it('renders branch dashboard for manager without admin branch switcher and supports export/refresh', async () => {
+  it('renders branch dashboard for manager without admin branch switcher and supports export', async () => {
     const reportsClient = makeReportsClient();
     const manager: AuthProfile = {
       id: '00000000-0000-0000-0000-0000000000b1',
@@ -163,7 +163,7 @@ describe('ReportsDashboardPage (P8)', () => {
       await screen.findByText('Báo cáo vận hành chi nhánh', undefined, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText('Chi nhánh')).not.toBeInTheDocument();
-    expect(await screen.findByText('Bạc xỉu', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText('Bạc xỉu', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(screen.getByText('Đối chiếu: Khớp ✓')).toBeInTheDocument();
     expect(screen.getByText('Khung giờ cao điểm')).toBeInTheDocument();
     expect(screen.getByText(/Dữ liệu chưa khả dụng từ API hiện tại/i)).toBeInTheDocument();
@@ -175,10 +175,7 @@ describe('ReportsDashboardPage (P8)', () => {
       );
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Làm mới số liệu' }));
-    await waitFor(() => {
-      expect(reportsClient.refreshReports).toHaveBeenCalledTimes(1);
-    });
+    expect(screen.queryByRole('button', { name: 'Làm mới số liệu' })).not.toBeInTheDocument();
   });
 
   it('shows compact labor placeholder and insufficient status when payroll is not approved and target is unset', async () => {

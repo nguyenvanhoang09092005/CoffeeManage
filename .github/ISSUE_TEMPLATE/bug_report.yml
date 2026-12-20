@@ -1,0 +1,38 @@
+name: Báo lỗi (Bug Report)
+description: Báo cáo lỗi chức năng, giao diện, bảo mật hoặc hiệu năng
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Mô tả lỗi
+      description: Mô tả rõ lỗi đang xảy ra và kết quả mong đợi.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      placeholder: |
+        1. Đăng nhập với vai trò ...
+        2. Mở trang ...
+        3. Nhấn vào ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Phân hệ bị ảnh hưởng
+      options:
+        - Web (POS / KDS / Thu ngân / Quản trị)
+        - API (Fastify)
+        - Database / Supabase / RLS
+        - Realtime
+        - CI/CD / Deploy
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log / Ảnh chụp (không dán secret hay dữ liệu cá nhân thật)
+      description: Dán thông báo lỗi đã ẩn thông tin nhạy cảm.

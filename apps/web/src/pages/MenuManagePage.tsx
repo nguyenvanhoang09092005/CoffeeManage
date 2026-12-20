@@ -354,7 +354,7 @@ export default function MenuManagePage() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor="menu-item-image">Ảnh món (JPG/PNG/WebP, ≤2 MB)</Label>
+                <Label htmlFor="menu-item-image">Ảnh món (JPG/PNG/WebP, ≤20 MB)</Label>
                 <div className="flex items-center gap-3">
                   <label
                     htmlFor="menu-item-image"
@@ -378,6 +378,7 @@ export default function MenuManagePage() {
                       width={56}
                       height={56}
                       loading="lazy"
+                      decoding="async"
                       className="h-14 w-14 rounded-lg border border-border object-cover"
                     />
                   ) : null}
@@ -423,6 +424,7 @@ export default function MenuManagePage() {
                           width={64}
                           height={64}
                           loading="lazy"
+                      decoding="async"
                           className="h-16 w-16 shrink-0 rounded-lg border border-border object-cover"
                         />
                       ) : (

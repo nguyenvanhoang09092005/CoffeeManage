@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 
-const SEED_SQL = `
+export const SEED_SQL = `
 \\set ON_ERROR_STOP on
 insert into auth.users(id) values
  ('00000000-0000-0000-0000-0000000000b1'),

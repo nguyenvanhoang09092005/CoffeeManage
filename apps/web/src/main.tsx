@@ -16,9 +16,12 @@ import { createApiReportsClient } from './features/reports/api-reports-client';
 import { createApiAdminUsersClient } from './features/admin-users/api-admin-users-client';
 import { createSupabasePrivacyClient } from './features/privacy/supabase-privacy-client';
 import './styles/globals.css';
+import { guardWriteClient, setWriteScope } from './lib/guarded-action';
+import { guardSupabase } from './lib/guarded-supabase';
 
 const env = parseWebEnv(import.meta.env);
-const supabase = createSharedSupabaseClient(env.supabaseUrl, env.supabaseAnonKey);
+const supabase = guardSupabase(createSharedSupabaseClient(env.supabaseUrl, env.supabaseAnonKey));
+supabase.auth.onAuthStateChange((_event,session)=>setWriteScope(session?.user.id ?? 'anonymous'));
 const authClient = createAuthClientFromSupabase(supabase);
 const operationsClient = createSupabaseOperationsClient(supabase, env.apiUrl);
 const attendanceClient = createSupabaseAttendanceClient(supabase);
@@ -40,14 +43,14 @@ createRoot(rootElement).render(
       appEnv={env.appEnv}
       authClient={authClient}
       supabaseClient={supabase}
-      operationsClient={operationsClient}
-      attendanceClient={attendanceClient}
-      schedulingClient={schedulingClient}
-      inventoryClient={inventoryClient}
-      payrollClient={payrollClient}
-      reportsClient={reportsClient}
-      adminUsersClient={adminUsersClient}
-      privacyClient={privacyClient}
+      operationsClient={guardWriteClient(operationsClient,'operations')}
+      attendanceClient={guardWriteClient(attendanceClient,'attendance')}
+      schedulingClient={guardWriteClient(schedulingClient,'scheduling')}
+      inventoryClient={guardWriteClient(inventoryClient,'inventory')}
+      payrollClient={guardWriteClient(payrollClient,'payroll')}
+      reportsClient={guardWriteClient(reportsClient,'reports')}
+      adminUsersClient={guardWriteClient(adminUsersClient,'admin')}
+      privacyClient={guardWriteClient(privacyClient,'privacy')}
       attendanceSelfieEnabled={env.attendanceSelfieEnabled}
     />
     <PwaRegistration />

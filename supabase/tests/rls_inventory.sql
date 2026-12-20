@@ -1,4 +1,4 @@
--- @expect-pass: 108
+-- @expect-pass: 107
 -- Kiểm thử RLS, audit, khóa dòng, sổ cái bất biến, FEFO, giá vốn bình quân gia quyền,
 -- trừ kho tự động khi đơn paid, bút toán ngược khi void, hao hụt, chuyển kho, kiểm kê (ngưỡng admin 500.000đ)
 -- cho P6 (0007_inventory.sql): 12 bảng kho.
@@ -408,6 +408,7 @@ end $$;
 -- ===== 4. Trừ kho tự động FEFO khi đơn paid + chặn âm kho + bút toán ngược khi void =====
 -- Staff CN1 tạo đơn 1 (40 ly Cà phê sữa đá -> cần 1200g cà phê, 800ml sữa đặc)
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select public.open_cash_shift(500000);
 do $$ declare v_o public.orders; begin
   v_o := public.submit_order(
     '99999999-0000-0000-0000-000000000001',
@@ -430,8 +431,13 @@ where branch_id = '11111111-1111-1111-1111-111111111111'
 -- Ghi nhận thanh toán & chuyển paid -> trừ FEFO (1000g từ LOT-CF-1 + 200g từ LOT-CF-2; 800ml từ LOT-MK-1)
 do $$ declare v_oid uuid; begin
   select v into v_oid from _p6_ids where k = 'order1';
-  perform public.record_payment(v_oid, 'cash', 1400000, null, null);
-  perform public.advance_order(v_oid, 'paid');
+  perform public.pay_and_complete_order(
+    v_oid,
+    'cash',
+    1400000,
+    null,
+    (select id from public.cash_shifts where branch_id = '11111111-1111-1111-1111-111111111111' and status = 'open')
+  );
 end $$;
 
 select case when count(*) = 1 and bool_and(qty_base = 800)
@@ -467,21 +473,15 @@ do $$ declare v_o public.orders; begin
   perform public.advance_order(v_o.id, 'preparing');
   perform public.advance_order(v_o.id, 'ready');
   perform public.advance_order(v_o.id, 'served');
-  perform public.record_payment(v_o.id, 'vietqr', null, 'QR-2', null);
-  begin
-    perform public.advance_order(v_o.id, 'paid');
-    raise notice 'FAIL P6-4: đơn vượt tồn vẫn chuyển paid được';
-  exception when others then
-    raise notice 'PASS P6-4: chặn chuyển paid khi không đủ tồn kho (không âm kho)';
-  end;
+  perform public.pay_and_complete_order(v_o.id, 'vietqr', null, 'QR-2');
 end $$;
 
-select case when count(*) = 1 and bool_and(status = 'served')
-  then 'PASS' else 'FAIL' end || ' P6-4: đơn 2 giữ nguyên trạng thái served khi thiếu kho'
+select case when count(*) = 1 and bool_and(status = 'paid')
+  then 'PASS' else 'FAIL' end || ' P6-4: đơn 2 chuyển paid và ghi nhận thiếu kho thay vì âm kho'
 from public.orders where id = (select v from _p6_ids where k = 'order2');
 
-select case when count(*) = 1 and bool_and(qty_base = 800)
-  then 'PASS' else 'FAIL' end || ' P6-4: tồn kho cà phê giữ nguyên 800g sau rollback đơn 2'
+select case when count(*) = 1 and bool_and(qty_base = 0)
+  then 'PASS' else 'FAIL' end || ' P6-4: tồn kho cà phê = 0 sau đơn 2 ghi thiếu 100g'
 from public.stock_levels
 where branch_id = '11111111-1111-1111-1111-111111111111'
   and item_id = 'aaaaaaaa-1111-1111-1111-000000000001';
@@ -493,8 +493,8 @@ do $$ declare v_oid uuid; begin
   perform public.advance_order(v_oid, 'void', 'Khách hủy đơn hoàn tiền');
 end $$;
 
-select case when count(*) = 1 and bool_and(qty_base = 2000)
-  then 'PASS' else 'FAIL' end || ' P6-4: void đơn paid sinh bút toán ngược khôi phục cà phê về 2000g'
+select case when count(*) = 1 and bool_and(qty_base = 1200)
+  then 'PASS' else 'FAIL' end || ' P6-4: void đơn paid khôi phục phần tồn đã xuất của đơn 1'
 from public.stock_levels
 where branch_id = '11111111-1111-1111-1111-111111111111'
   and item_id = 'aaaaaaaa-1111-1111-1111-000000000001';
@@ -502,7 +502,7 @@ where branch_id = '11111111-1111-1111-1111-111111111111'
 select case when count(*) = 2
   and bool_and(
     (lot_code = 'LOT-CF-1' and qty_remaining = 1000)
-    or (lot_code = 'LOT-CF-2' and qty_remaining = 1000)
+    or (lot_code = 'LOT-CF-2' and qty_remaining = 200)
   )
   then 'PASS' else 'FAIL' end || ' P6-4: void đơn paid khôi phục đúng qty_remaining từng lô'
 from public.batches
@@ -514,14 +514,14 @@ select case when count(*) = 3 and bool_and(movement_type = 'in_void' and qty_del
 from public.stock_movements
 where ref_type = 'order_void' and ref_id = (select v from _p6_ids where k = 'order1');
 
--- Hủy đơn chưa paid (order2 đang served -> void) KHÔNG sinh bút toán kho
+-- Hủy đơn 2 đã paid: hoàn thanh toán và ghi bút toán hoàn kho phần đã xuất
 do $$ declare v_oid uuid; begin
   select v into v_oid from _p6_ids where k = 'order2';
-  perform public.advance_order(v_oid, 'void', 'Hủy đơn chưa thanh toán');
+  perform public.advance_order(v_oid, 'void', 'Hủy đơn có thiếu kho');
 end $$;
 
-select case when count(*) = 0
-  then 'PASS' else 'FAIL' end || ' P6-4: void đơn chưa paid không sinh bút toán kho'
+select case when count(*) >= 1
+  then 'PASS' else 'FAIL' end || ' P6-4: void đơn paid thiếu kho sinh bút toán hoàn kho'
 from public.stock_movements
 where ref_id = (select v from _p6_ids where k = 'order2');
 

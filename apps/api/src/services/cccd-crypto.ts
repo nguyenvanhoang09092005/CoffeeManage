@@ -64,8 +64,9 @@ export function decryptCccd(encrypted: string, secretMaterial: string): string |
     const key = deriveAesKey(secretMaterial);
     const iv = Buffer.from(parts[1]!, 'base64url');
     const tag = Buffer.from(parts[2]!, 'base64url');
+    if (tag.length !== 16) return null;
     const ciphertext = Buffer.from(parts[3]!, 'base64url');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
     decipher.setAuthTag(tag);
     const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     return plain.toString('utf8');

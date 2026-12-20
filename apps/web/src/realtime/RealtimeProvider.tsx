@@ -10,11 +10,13 @@ import {
 } from 'react';
 import { useAuth } from '../auth/auth-context';
 import { RealtimeManager } from './realtime-manager';
+import { useRefreshFallback } from './use-refresh-fallback';
 import type {
   DomainEventListener,
   RealtimeClientLike,
   RealtimeConnectionStatus,
   RealtimeDomain,
+  RealtimeEventEnvelope,
 } from './realtime-types';
 
 interface RealtimeContextValue {
@@ -42,6 +44,7 @@ export function RealtimeProvider({ supabaseClient, children }: RealtimeProviderP
   const userId = state.status === 'authenticated' ? state.profile?.id ?? null : null;
   const role = state.status === 'authenticated' ? state.profile?.role ?? null : null;
   const branchId = state.status === 'authenticated' ? state.profile?.branchId ?? null : null;
+  useRefreshFallback(() => window.dispatchEvent(new Event('coffeemanage:profile-changed')), Boolean(userId), 45000);
 
   useEffect(() => {
     if (state.status === 'unauthenticated') queryClient.clear();
@@ -86,11 +89,14 @@ export function useRealtimeDomain(
   onEvent?: DomainEventListener,
   enabled = true,
 ): void {
-  const { manager } = useContext(RealtimeContext);
+  const { manager, status } = useContext(RealtimeContext);
   const id = useId();
   const hasCb = Boolean(onEvent);
   const cbRef = useRef(onEvent);
   cbRef.current = onEvent;
+  useRefreshFallback(() => {
+    manager?.refreshDomain(domain);
+  }, Boolean(manager) && enabled, status === 'connected' ? 45000 : 30000);
 
   useEffect(() => {
     if (!manager || !enabled) return;
@@ -101,7 +107,7 @@ export function useRealtimeDomain(
 export function useRealtimeTables(
   domain: RealtimeDomain,
   tables: readonly string[],
-  onMatch: () => void,
+  onMatch: (events: RealtimeEventEnvelope[]) => void,
   enabled = true,
 ): void {
   const cbRef = useRef(onMatch);
@@ -109,7 +115,7 @@ export function useRealtimeTables(
   useRealtimeDomain(
     domain,
     (events) => {
-      if (events.some((e) => tables.includes(e.table))) cbRef.current();
+      if (events.some((e) => tables.includes(e.table) || (e.table === 'orders' && tables.some(t => ['stock_levels', 'payments', 'invoices'].includes(t))))) cbRef.current(events);
     },
     enabled,
   );

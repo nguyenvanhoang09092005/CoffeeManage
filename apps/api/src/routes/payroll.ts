@@ -3,9 +3,6 @@ import { z } from 'zod';
 import type { AuthActor, AuthVerifier } from '../services/admin-users.js';
 import { PayrollError, type PayrollService } from '../services/payroll.js';
 
-const REAUTH_MAX_AGE_SECONDS = 5 * 60;
-const CLOCK_SKEW_SECONDS = 60;
-
 const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const PeriodCodeSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
@@ -85,12 +82,6 @@ function extractBearerToken(headerValue: string | undefined): string | null {
   return match?.[1]?.trim() || null;
 }
 
-function isRecentPasswordAuth(passwordAuthAt: number | null, nowSec: number): boolean {
-  if (passwordAuthAt === null) return false;
-  if (passwordAuthAt > nowSec + CLOCK_SKEW_SECONDS) return false;
-  return nowSec - passwordAuthAt <= REAUTH_MAX_AGE_SECONDS;
-}
-
 export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDeps): void {
   const actorMap = new WeakMap<FastifyRequest, AuthActor>();
 
@@ -146,7 +137,7 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
     await verifyActiveActor(request, reply);
   }
 
-  async function requireManagerOrAdminAal2(
+  async function requireManagerOrAdminWithAdminAal2(
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<void> {
@@ -184,41 +175,6 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
         403,
         'MFA_AAL2_REQUIRED',
         'MFA verification (AAL2) is required for payroll operations',
-        actor,
-      );
-    }
-  }
-
-  async function requireAdminAal2Reauth(
-    request: FastifyRequest,
-    reply: FastifyReply,
-  ): Promise<void> {
-    const actor = await verifyActiveActor(request, reply);
-    if (!actor) return;
-
-    if (actor.role !== 'admin') {
-      denyAuth(request, reply, 403, 'FORBIDDEN', 'Admin privileges required', actor);
-      return;
-    }
-    if (actor.aal !== 'aal2') {
-      denyAuth(
-        request,
-        reply,
-        403,
-        'MFA_AAL2_REQUIRED',
-        'MFA verification (AAL2) is required to approve or lock payroll',
-        actor,
-      );
-      return;
-    }
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (!isRecentPasswordAuth(actor.passwordAuthAt, nowSec)) {
-      denyAuth(
-        request,
-        reply,
-        403,
-        'REAUTH_REQUIRED',
-        'Recent password verification (within 5 minutes) is required to approve or lock payroll',
         actor,
       );
     }
@@ -349,10 +305,10 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
     },
   );
 
-  // Manager (own branch) & Admin (aal2): Hours ONLY, zero VND amounts
+  // Manager (own branch, no AAL2 check here) & Admin (AAL2): hours only, zero VND amounts
   app.get(
     '/payroll/periods/:id/hours',
-    { config: rateLimitConfig, preHandler: requireManagerOrAdminAal2 },
+    { config: rateLimitConfig, preHandler: requireManagerOrAdminWithAdminAal2 },
     async (request, reply) => {
       const actor = actorMap.get(request)!;
       const params = IdParamsSchema.safeParse(request.params);
@@ -368,10 +324,10 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
     },
   );
 
-  // Manager (own branch) & Admin (aal2): draft -> reviewed
+  // Manager (own branch, no AAL2 check here) & Admin (AAL2): draft -> reviewed
   app.post(
     '/payroll/periods/:id/review',
-    { config: rateLimitConfig, preHandler: requireManagerOrAdminAal2 },
+    { config: rateLimitConfig, preHandler: requireManagerOrAdminWithAdminAal2 },
     async (request, reply) => {
       const actor = actorMap.get(request)!;
       const params = IdParamsSchema.safeParse(request.params);
@@ -446,10 +402,10 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
     },
   );
 
-  // Approve (Admin + AAL2 + recent password re-auth <= 5m)
+  // Approve (Admin + AAL2)
   app.post(
     '/payroll/periods/:id/approve',
-    { config: rateLimitConfig, preHandler: requireAdminAal2Reauth },
+    { config: rateLimitConfig, preHandler: requireAdminAal2 },
     async (request, reply) => {
       const actor = actorMap.get(request)!;
       const params = IdParamsSchema.safeParse(request.params);
@@ -466,10 +422,10 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
     },
   );
 
-  // Lock (Admin + AAL2 + recent password re-auth <= 5m)
+  // Lock (Admin + AAL2)
   app.post(
     '/payroll/periods/:id/lock',
-    { config: rateLimitConfig, preHandler: requireAdminAal2Reauth },
+    { config: rateLimitConfig, preHandler: requireAdminAal2 },
     async (request, reply) => {
       const actor = actorMap.get(request)!;
       const params = IdParamsSchema.safeParse(request.params);

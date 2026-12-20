@@ -61,6 +61,7 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
 
   // PO receive state
   const [selectedPoId, setSelectedPoId] = useState('');
@@ -114,6 +115,7 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
       setError(err instanceof Error ? err.message : 'Không tải được dữ liệu kho.');
     } finally {
       setLoading(false);
+      setLastUpdatedAt(new Date().toISOString());
     }
   }, [branchId, client, isAdmin]);
 
@@ -121,8 +123,7 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
     void refresh();
   }, [refresh]);
 
-  useRealtimeTables('ops', ['stock_levels', 'stock_shortages'], () => void refresh(), Boolean(branchId));
-  useRealtimeTables('workforce', ['purchase_orders', 'stocktakes'], () => void refresh(), Boolean(branchId));
+  useRealtimeTables('ops', ['stock_levels', 'stock_shortages', 'purchase_orders', 'stocktakes'], () => void refresh(), Boolean(branchId) || isAdmin);
 
   const itemById = useMemo(
     () => new Map(snapshot.items.map((item) => [item.id, item])),
@@ -136,6 +137,15 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
     () => new Map(snapshot.suppliers.map((sup) => [sup.id, sup])),
     [snapshot.suppliers],
   );
+  const batchesByItem = useMemo(() => {
+    const map = new Map<string, InventorySnapshot['batches']>();
+    for (const batch of snapshot.batches) {
+      const list = map.get(batch.itemId);
+      if (list) list.push(batch);
+      else map.set(batch.itemId, [batch]);
+    }
+    return map;
+  }, [snapshot.batches]);
 
   const alerts = useMemo(
     () => computeStockAlerts(snapshot.items, snapshot.levels, snapshot.batches, effectiveToday),
@@ -343,9 +353,9 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
             Xuất FEFO, giá vốn bình quân gia quyền, tự trừ khi đơn thanh toán (paid).
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => void refresh()} disabled={loading || busy}>
-          Làm mới
-        </Button>
+        <span className="text-xs text-muted-foreground">
+          Tự cập nhật qua Realtime/fallback · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+        </span>
       </div>
 
       <div role="tablist" aria-label="Phân hệ kho" className="flex flex-wrap gap-2">
@@ -435,7 +445,7 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
                     const qty = lvl?.qtyBase ?? 0;
                     const avg = lvl?.avgCostVnd ?? 0;
                     const isLow = qty <= item.minQty;
-                    const itemBatches = snapshot.batches.filter((b) => b.itemId === item.id);
+                    const itemBatches = batchesByItem.get(item.id) ?? [];
                     return (
                       <div key={item.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>

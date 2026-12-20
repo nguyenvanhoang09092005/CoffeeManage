@@ -1,10 +1,9 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **ADMIN-COMPLETE (bản gộp G0–G7) hoàn tất** (`0015` + `0016` đã áp dụng lên Supabase thật + RLS tests PASS, **324/324** unit test + `check:bundle` 188.3 KB + `check:secrets` + `audit:prod` 0 lỗ hổng, `test:live` **20 PASS / 0 FAIL / 0 SKIP**, `e2e_` = 0, tag `admin-done`)
-- **Task kế tiếp (đúng 1 việc):** Điền SMTP (`SMTP_*`), `DEFAULT_NEW_USER_PASSWORD`, `WEB_BASE_URL`, bật Docker chạy `npm run test:db`/`check:rls`, rồi triển khai G6.2/G6.4/G6.5/G6.6 hoặc Go-Live VPS thật (P9/P10)
-- Cập nhật lần cuối: 2026-12-19
-- Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
+- Phase hiện tại: **OPTIMIZE-PROJECT hoàn tất — dọn repo, debounce/memo web, graceful shutdown API, `.dockerignore`/`.gitattributes`, Dependabot/CODEOWNERS/templates/README, merge & push `main`**
+- **Task kế tiếp (đúng 1 việc):** DỪNG OPT-P6; chờ người dùng giao việc mới
+- Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase
 - [x] P0 Khởi tạo, CI, env mẫu, gitleaks
@@ -21,7 +20,14 @@
 - [x] FIX-LOGIN + E2E-LIVE: sửa lỗi 422 MFA enroll + CSP env dir, `diagnose:live` 14/14 PASS, `test:live` 17 PASS / 0 FAIL / 1 SKIP, `docs/LIVE_TEST_REPORT.md` (`fixlogin-done`)
 - [x] FIX-CLEANUP: sửa `scripts/cleanup-e2e.mjs` theo schema thật (`item_id`), `SAVEPOINT` + `try/catch` từng bước, xác minh 9/9 trigger bật lại, dọn sạch `e2e_*` = 0, `test:live` **18 PASS / 0 FAIL / 0 SKIP** (`fixcleanup-done`)
 - [x] AUDIT-P0 (AUD-001/002/003 + 0014): áp dụng `0011`–`0014` lên dev, `pay_and_complete_order`, thu hồi `record_payment`, UI "Chưa mở ca két", `save_payroll_calculation` + chặn duyệt stale payslip + banner `legal_params_unverified`, `stock_shortages` + `resolve_stock_shortage` + cảnh báo dashboard Food cost (AUD-005 dừng chờ TOTP admin)
-- [x] ADMIN-COMPLETE (`admin-done`): `0015`+`0016` (ma trận quyền G1 tập trung, `app_settings` + mật khẩu mặc định AES-256-GCM từ `DEFAULT_NEW_USER_PASSWORD`, `user_invites` + `EmailProvider`/mock `tmp/emails/`, `/admin/settings`, `/admin/users` đủ vòng đời + duyệt tài khoản Manager tạo + CSV import/export + mẫu quyền `cashier`/`barista`/`shift_lead`, `/admin/branches`, `/admin/audit`, `/install`, `/auth/confirm`, `/admin/payroll` tạo kỳ), `test:live` **20 PASS / 0 FAIL / 0 SKIP**
+- [x] PERF-LOADTEST: `0018_performance_indexes.sql` + cache `/reports/summary` (15s TTL + coalescing + refresh invalidation, `96/96` API tests), `tests/perf/run-stepped-load.mjs` + `order-load.js` (`submit_order`), kiểm chứng ổn định **10 VUs sustained / 20 VUs burst** trên Nano/Micro EU-West-1 (chưa đạt 100 VUs do Shared-CPU & Realtime `postgres_changes` fan-out), `docs/{PERFORMANCE_AUDIT,LOAD_TEST_REPORT,SUPABASE_CAPACITY_PLAN}.md`
+- [x] PHASE1-REAUTH-DELETE: bỏ gate mật khẩu 5 phút khỏi admin/manager writes và payroll approve/lock (vẫn giữ role + AAL2 + RLS/audit), thêm `ConfirmDeleteDialog` cho mọi nút xóa dữ liệu ở nhân sự, chi nhánh và lịch; `96/96` API + `176/176` web tests, typecheck/build/lint xanh (`phase1-reauth-delete-done`)
+- [x] OPT-P0: `DB_AUDIT_BEFORE_CLEANUP.md`; live READ ONLY 49 bảng/9 MV/169 index/96 function/93 trigger/68 policy/21 Realtime; refs+nút+route AAL2+2 test web mới; `npm run ci` PASS (176 web/96 API/69 scripts/553 SQL/RLS49); chưa DROP
+- [x] OPT-P2: `0019` dev 21→5 publication (orders/cash_shifts/stock_shortages/alerts/report_refresh_log), fallback 30–45s+focus, 6 đơn fixture dọn sạch; export audit+manager stale test; `REALTIME_PRUNING.md`; CI 180web/98API/69scripts/556SQL/RLS49 PASS
+- [x] OPT-P3: B0 regression/polling45s + bundle330/admin split; B1 update/refresh; B2 guarded writes; B3 API RTT/limits; B4 1 lần tải5/10/20 (20 VU p95 584,73ms, 0 5xx, DB25/60, herd PASS, cleanup 0/9)
+- [x] OPT-P4: B1 calibration + B2 auto-refresh + B3 stale-merge + B4 write guard audit/0022 retention dispatcher
+- [x] OPT-P5: Chuyển trang tức thì + navigation performance (prefetch khi hover/focus/touch; 188/188 web tests, initial 187.3KB gzip, route nặng nhất 237.6KB)
+- [x] HOTFIX-ADMIN-USERS + OPTIMIZE-PROJECT: CORS preflight PATCH/DELETE; dọn `ci.log`/`.lighthouseci`, `.dockerignore`/`.gitattributes`, debounce search + memo `AdminUsersPage`/`InventoryPage`, graceful shutdown API, `.github/` templates & `README.md` (189 web/110 API/74 scripts PASS)
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).
@@ -45,10 +51,10 @@
 - `npm run ci` · `npm run create:admin` · `npm run seed:dev` · `npm run test:db` · `npm run test:backup-restore` · `npm run check:rls` · `npm run check:lhci` · `docker compose -f docker-compose.dev.yml up -d --wait` · `python -m graphify update .`
 
 ## Backlog (ý tưởng ngoài phạm vi hiện tại)
-- [P8+] Cấu hình tài khoản ngân hàng VietQR thật theo chi nhánh và tích hợp adapter HĐĐT thật (VNPT/Viettel/MISA) vào `InvoiceProvider` sau khi chủ quán chốt.
-- [G6+] Các mục nâng cao còn mở: G6.2 (xem từng phiên + IP/lịch sử đăng nhập), G6.4 (Storage bucket private tài liệu đính kèm + nhắc sinh nhật), G6.5 (offboarding checklist nhiều bước), G6.6 (thông báo nội bộ Realtime + chuông).
+- [P8+] VietQR/HĐĐT thật chờ chủ quán; retention `audit_log` chờ kế toán/luật sư, KHÔNG tự chọn thời hạn. Bundle còn ~5KB tổng; probe tách admin tạo dư địa route ~18,8KB, chưa đạt 15KB dư địa tổng.
+- [Tạm hoãn, làm sau chuỗi tối ưu] SMTP/Docker hạ tầng/`DEFAULT_NEW_USER_PASSWORD`/`WEB_BASE_URL`, G6.2/G6.4/G6.5/G6.6 và Go-Live VPS thật (P9/P10); DB test tạm đã chạy cho CI.
 
 ## Vấn đề mở cần người dùng quyết
-- Cung cấp thông tin hạ tầng thay cho placeholder: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.
+- Cung cấp sau chuỗi tối ưu: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.
 - Kế toán/luật sư xác nhận toàn bộ `needs_verification = true` trong `legal_params` và mẫu thông báo vi phạm NĐ 356/2025/NĐ-CP trước Go-Live.
 - Chốt nhà cung cấp HĐĐT (VNPT/Viettel/MISA), tài khoản VietQR thật theo chi nhánh, ngưỡng duyệt kiểm kê 500.000đ, và thực hiện ký duyệt `docs/UAT.md` + 5/9 mục hạ tầng P9 trên VPS thật.

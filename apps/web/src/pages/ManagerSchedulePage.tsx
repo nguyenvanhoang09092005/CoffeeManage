@@ -5,6 +5,7 @@ import { Alert } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { ConfirmDeleteDialog } from '../components/ui/ConfirmDeleteDialog';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import {
@@ -101,6 +102,9 @@ export default function ManagerSchedulePage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragShiftId, setDragShiftId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    { kind: 'draft_shift' | 'template'; id: string; label: string } | null
+  >(null);
 
   const [form, setForm] = useState<ShiftFormState>({
     shiftId: null,
@@ -335,6 +339,28 @@ export default function ManagerSchedulePage() {
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể hủy/xóa ca.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setError(null);
+    setBusy(true);
+    try {
+      if (deleteTarget.kind === 'draft_shift') {
+        await client.deleteDraftShift(deleteTarget.id);
+        openNewShift(form.userId, form.date);
+        setNotice('Đã xóa ca nháp.');
+      } else {
+        await client.deleteTemplate(deleteTarget.id);
+        setNotice('Đã xóa mẫu ca.');
+      }
+      setDeleteTarget(null);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xóa dữ liệu.');
     } finally {
       setBusy(false);
     }
@@ -797,7 +823,11 @@ export default function ManagerSchedulePage() {
                       variant="destructive"
                       className="min-h-11"
                       disabled={busy}
-                      onClick={() => void handleDeleteOrCancelShift()}
+                      onClick={() =>
+                        form.status === 'draft'
+                          ? setDeleteTarget({ kind: 'draft_shift', id: form.shiftId!, label: 'ca nháp' })
+                          : void handleDeleteOrCancelShift()
+                      }
                     >
                       {form.status === 'draft' ? 'Xóa ca nháp' : 'Hủy ca'}
                     </Button>
@@ -827,13 +857,13 @@ export default function ManagerSchedulePage() {
                   <span>
                     <strong>{t.name}</strong> {t.startTime}–{t.endTime}
                   </span>
-                  <button
+                  <Button
                     type="button"
                     className="cursor-pointer text-destructive hover:underline"
-                    onClick={() => void client.deleteTemplate(t.id).then(loadAll)}
+                    onClick={() => setDeleteTarget({ kind: 'template', id: t.id, label: `mẫu ca ${t.name}` })}
                   >
                     Xóa
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -865,6 +895,19 @@ export default function ManagerSchedulePage() {
             </form>
           </CardContent>
         </Card>
+
+        <ConfirmDeleteDialog
+          open={deleteTarget !== null}
+          title="Xác nhận xóa"
+          description={
+            deleteTarget
+              ? `Bạn có chắc muốn xóa ${deleteTarget.label}? Hành động này không thể hoàn tác.`
+              : undefined
+          }
+          busy={busy}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void handleConfirmDelete()}
+        />
       </div>
 
       {/* Duyệt nghỉ phép & Đổi ca */}

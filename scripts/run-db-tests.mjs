@@ -10,6 +10,8 @@ import {
   resolveMissingRunnerBehavior,
 } from './db-test-utils.mjs';
 import { runInventoryConcurrencyTest } from './test-inventory-concurrency.mjs';
+import { runRefreshConcurrencyTest } from './test-refresh-concurrency.mjs';
+import { runGuardedConcurrencyTest } from './test-guarded-concurrency.mjs';
 
 const ROOT = process.cwd();
 const databaseUrl = process.env.DATABASE_URL?.trim();
@@ -156,6 +158,16 @@ function prepareFreshDb(migrationFiles) {
     }
   }
 
+  // Reapply the publication-only migration to verify convergence/idempotency against real SQL.
+  const prune = migrationFiles.find(f => f === '0019_realtime_publication_prune.sql');
+  if (prune) {
+    const repeated = runner.runSql('test', readFileSync(join(migrationsDir, prune), 'utf8'), ['-v', 'ON_ERROR_STOP=1']);
+    if (repeated.status !== 0) {
+      console.error('[test:db] FAILED reapplying publication pruning:', repeated.stderr || repeated.stdout);
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -228,6 +240,19 @@ try {
       } else {
         console.log(`[test:db] ${concResult.message}`);
       }
+    }
+  }
+  if (exitCode === 0 && !process.env.DB_TESTS_DIR && prepareFreshDb(migrationFiles)) {
+    const refresh = await runRefreshConcurrencyTest(runner);
+    console.log(`[test:db] ${refresh.passed ? 'PASS' : 'FAILED'} ${refresh.message}`);
+    if (!refresh.passed) exitCode = 1;
+  }
+  if (exitCode === 0 && !process.env.DB_TESTS_DIR) {
+    if (!prepareFreshDb(migrationFiles)) exitCode=1;
+    else {
+      const guarded=await runGuardedConcurrencyTest(runner);
+      console.log(`[test:db] ${guarded.passed?'PASS':'FAILED'} guarded write herd ${guarded.message}`);
+      if (!guarded.passed) exitCode=1;
     }
   }
 } finally {

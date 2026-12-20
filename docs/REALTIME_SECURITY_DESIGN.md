@@ -44,7 +44,7 @@ flowchart TB
 | **CCCD / Giấy tờ định danh** | `employee_sensitive_profiles` | **CẤM TUYỆT ĐỐI (OFF)** | Mã hóa AES-256-GCM bằng `CCCD_ENCRYPTION_KEY` tách riêng (`SEC-P1-01`), chỉ Admin + AAL2 đọc qua API có `audit_log`. |
 | **Phiếu lương & Chi tiết lương** | `payslips`, `payslip_lines` | **CẤM TUYỆT ĐỐI (OFF)** | Manager bị chặn 100% ở cả RLS và API. Staff chỉ đọc phiếu lương `locked` của chính mình qua `GET /payroll/payslips/me` (không stream qua WebSocket). |
 | **Hợp đồng, Ứng lương, Khấu trừ** | `employment_contracts`, `advances`, `deductions` | **CẤM TUYỆT ĐỐI (OFF)** | Chỉ truy vấn qua Fastify API `/payroll/*` có kiểm tra Role + AAL2. |
-| **Mật khẩu mặc định & Token mời** | `app_settings`, `user_invites` | **CẤM TUYỆT ĐỐI (OFF)** | Không bao giờ rời khỏi tầng Fastify API Admin AAL2 + recent password re-auth (`SEC-P1-03`). |
+| **Mật khẩu mặc định & Token mời** | `app_settings`, `user_invites` | **CẤM TUYỆT ĐỐI (OFF)** | Không bao giờ rời khỏi tầng Fastify API Admin AAL2; mọi thay đổi vẫn qua phân quyền, audit và RLS. |
 | **Trạng thái kỳ lương** | `payroll_periods` | **BẬT (Metadata Only)** | Chỉ chứa `id`, `branch_id`, `period_month`, `status` — **không chứa số tiền lương cá nhân**. RLS chỉ cho `admin` và `manager` (chi nhánh mình); `staff` bị chặn hoàn toàn. Khi UI refetch chi tiết vẫn phải qua Fastify API kiểm tra AAL2. |
 | **Hồ sơ nhân sự cơ bản** | `profiles` | **BẬT (Có kiểm soát)** | `staff` chỉ thấy duy nhất dòng `id = auth.uid()` theo RLS (không nhận được bất kỳ event `profiles` nào của đồng nghiệp). `manager` chỉ thấy nhân sự `branch_id = app.user_branch()`. |
 
@@ -111,6 +111,6 @@ Mọi thay đổi publication `supabase_realtime` phải đi kèm bộ test tự
 | **RT-SEC-03** | `staff` cố subscribe `payslips`, `employee_sensitive_profiles`, `employment_contracts`, `app_settings` | Bảng không có trong `supabase_realtime` + RLS chặn → **0 event**. |
 | **RT-SEC-04** | `manager` cố subscribe `payslips` hoặc `payroll_periods` của chi nhánh B | **0 event** (Manager không có quyền xem lương hay chi nhánh khác). |
 | **RT-SEC-05** | `staff` A cố subscribe `attendance_punches` / `devices` của `staff` B cùng chi nhánh | **0 event** (RLS `user_id = auth.uid()` chặn). |
-| **RT-SEC-06** | Admin khóa tài khoản `staff` A (`is_active = false`) khi `staff` A đang mở `OrderPage` trên 2 tab | Trong `< 2s`, cả 2 tab tự động `signOut()`, xóa sạch QueryCache, đóng WebSocket và chuyển về `/login`. |
+| **RT-SEC-06** | Admin khóa tài khoản staff khi đang mở app | UI kiểm lại profile khi focus và polling ≤45s lúc tab hiện (cộng dung sai mạng/render trong live test). API kiểm profile active mỗi request và từ chối ngay; OPT-P3 cache nếu bật có giới hạn thu hồi ≤5s và invalidation lifecycle. |
 | **RT-SEC-07** | Admin/Manager ở mức `aal1` (chưa nhập mã TOTP) ở trang `/mfa` | `RealtimeManager` **không mở** bất kỳ channel nào cho đến khi đạt `authenticated` (`aal2`). |
-| **RT-SEC-08** | Quét CI `npm run check:secrets` & `npm run check:rls` | 0 `service_role` trong `apps/web`, 49/49 bảng bật RLS, kiểm tra danh sách bảng trong `pg_publication_tables WHERE pubname = 'supabase_realtime'` khớp đúng danh sách 21 bảng được duyệt (không chứa bảng nhạy cảm). |
+| **RT-SEC-08** | Secrets/RLS + catalog publication | 0 service_role ở web, 49/49 RLS; publication đúng 5 bảng orders/cash_shifts/stock_shortages/alerts/report_refresh_log. SQL test và live regression kiểm allowlist chính xác. |

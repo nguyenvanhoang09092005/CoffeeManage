@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../auth/auth-context';
 import type { AuthClient, AuthProfile } from '../auth/types';
 import {
   RealtimeProvider,
   useRealtimeDomain,
   useRealtimeStatus,
+  useRealtimeTables,
 } from './RealtimeProvider';
 import type {
   ChannelSubscribeStatus,
@@ -70,8 +71,13 @@ function createMockSupabase() {
         subscribeCb: undefined as ((status: ChannelSubscribeStatus) => void) | undefined,
       };
       const ch: RealtimeChannelLike = {
-        on(_t, filter, cb) {
-          rec.handlers.push({ table: filter.table, cb });
+        on(t: string, filter: unknown, cb: unknown) {
+          if (t === 'postgres_changes') {
+            rec.handlers.push({
+              table: (filter as { table: string }).table,
+              cb: cb as (p: { eventType: string; new?: Record<string, unknown> }) => void,
+            });
+          }
           return ch;
         },
         subscribe(cb) {
@@ -88,14 +94,16 @@ function createMockSupabase() {
   return { supabase, channels, removeChannel };
 }
 
-function StatusProbe() {
+function StatusProbe({ onInventory }: { onInventory?: () => void }) {
   const status = useRealtimeStatus();
   useRealtimeDomain('ops');
+  useRealtimeTables('ops', ['stock_levels'], () => onInventory?.());
   return <div data-testid="rt-status">{status}</div>;
 }
 
 describe('RealtimeProvider integration', () => {
-  it('reflects connecting -> connected status and dispatches profile-changed on self profile update', async () => {
+  afterEach(() => vi.useRealTimers());
+  it('reflects connection state, invalidates pruned data on orders and refreshes profiles via polling', async () => {
     const profile: AuthProfile = {
       id: 'u-1',
       fullName: 'Barista Test',
@@ -109,13 +117,15 @@ describe('RealtimeProvider integration', () => {
     const queryClient = new QueryClient();
     const clearSpy = vi.spyOn(queryClient, 'clear');
     const profileChangedSpy = vi.fn();
+    const onInventory = vi.fn();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
     window.addEventListener('coffeemanage:profile-changed', profileChangedSpy);
 
     render(
       <AuthProvider client={authClient}>
         <QueryClientProvider client={queryClient}>
           <RealtimeProvider supabaseClient={supabase}>
-            <StatusProbe />
+            <StatusProbe onInventory={onInventory} />
           </RealtimeProvider>
         </QueryClientProvider>
       </AuthProvider>,
@@ -124,7 +134,7 @@ describe('RealtimeProvider integration', () => {
     // Wait for AuthProvider hydration
     await screen.findByTestId('rt-status');
     await vi.waitFor(() => {
-      expect(channels.length).toBeGreaterThanOrEqual(2);
+      expect(channels.length).toBe(1);
     });
 
     expect(screen.getByTestId('rt-status').textContent).toBe('connecting');
@@ -136,13 +146,19 @@ describe('RealtimeProvider integration', () => {
     });
     expect(screen.getByTestId('rt-status').textContent).toBe('connected');
 
-    // Trigger self profile UPDATE -> notifies AuthProvider immediately
-    const selfChannel = channels.find((c) => c.name === 'rt:self:u-1');
-    const profileHandler = selfChannel?.handlers.find((h) => h.table === 'profiles');
-    act(() => {
-      profileHandler?.cb({ eventType: 'UPDATE', new: { id: 'u-1', is_active: false } });
+    vi.useFakeTimers();
+    const orders = channels[0]?.handlers.find(h => h.table === 'orders');
+    await act(async () => {
+      orders?.cb({ eventType: 'UPDATE', new: { id: 'o-1' } });
+      orders?.cb({ eventType: 'UPDATE', new: { id: 'o-1' } });
+      await vi.advanceTimersByTimeAsync(400);
     });
+    expect(onInventory).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cashier-invoices', 'b-1'], refetchType: 'active' });
+    // Poll timer was registered before fake timers; exercise focus resync for profile freshness.
+    await act(async () => { window.dispatchEvent(new Event('focus')); await vi.advanceTimersByTimeAsync(400); });
     expect(profileChangedSpy).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
 
     // Sign out -> clears QueryClient cache & tears down channels
     act(() => {

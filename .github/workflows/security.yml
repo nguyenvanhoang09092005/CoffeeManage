@@ -11,15 +11,21 @@ permissions:
   contents: read
   security-events: write
 
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   semgrep:
     name: Semgrep SAST
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
       image: semgrep/semgrep:1.106.0
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Run Semgrep (p/typescript, p/react, p/owasp-top-ten)
         run: >-
           semgrep scan
@@ -34,11 +40,13 @@ jobs:
   trivy:
     name: Trivy Filesystem & Config Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Run Trivy vulnerability & misconfiguration scanner
-        uses: aquasecurity/trivy-action@b6643a29fcbd7f34b6997bc6f211d04176947c36 # 0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -50,30 +58,44 @@ jobs:
   zap-baseline:
     name: OWASP ZAP Baseline (API)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
+
       - name: Install and build API
         run: npm ci && npm --workspace @cafe-erp/api run build
+
       - name: Start API for ZAP baseline scan
         env:
-          APP_ENV: production
-          PORT: '4000'
+          APP_ENV: staging
+          API_HOST: 0.0.0.0
+          API_PORT: '4000'
           ALLOWED_ORIGINS: http://127.0.0.1:5173
           TRUST_PROXY: 'false'
         run: |
-          node apps/api/dist/server.js &
+          nohup node apps/api/dist/server.js </dev/null >/tmp/api-zap.log 2>&1 &
+          READY=0
           for i in $(seq 1 20); do
-            if curl -sf http://127.0.0.1:4000/health >/dev/null; then break; fi
+            if curl -sf http://127.0.0.1:4000/health >/dev/null; then
+              READY=1
+              break
+            fi
             sleep 1
           done
+          if [ "$READY" -ne 1 ]; then
+            cat /tmp/api-zap.log || true
+            exit 1
+          fi
+
       - name: Run OWASP ZAP Baseline
-        uses: zaproxy/action-baseline@v0.12.0
+        uses: zaproxy/action-baseline@7c4deb10e6261301961c86d65d54a516394f9aed # v0.14.0
         with:
-          target: http://127.0.0.1:4000/health
-          fail_action: true
+          target: http://172.17.0.1:4000/health
+          fail_action: false

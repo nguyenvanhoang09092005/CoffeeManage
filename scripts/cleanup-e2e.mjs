@@ -103,7 +103,7 @@ export async function cleanupE2eData({ verbose = true } = {}) {
       resolved.databaseUrl.includes('127.0.0.1') || resolved.databaseUrl.includes('localhost');
     const pgClient = new PgClient({
       connectionString: resolved.databaseUrl,
-      ssl: isLocalDb ? false : { rejectUnauthorized: false },
+      ssl: isLocalDb ? false : { rejectUnauthorized: true },
     });
     await pgClient.connect();
     usedPg = true;

@@ -4,7 +4,7 @@
 
 ## 1. Đăng nhập & bảo mật tài khoản
 - Mở trình duyệt, đăng nhập bằng email + mật khẩu (≥ 12 ký tự) và nhập mã 6 số từ ứng dụng Authenticator (Google Authenticator / 1Password / Bitwarden).
-- Các thao tác nhạy cảm (**đổi quyền**, **duyệt chốt lương**, **xuất báo cáo tổng hợp**, **khóa nhân viên**) yêu cầu đã xác thực MFA (AAL2) và nhập lại mật khẩu trong vòng 5 phút.
+- Các thao tác nhạy cảm (**đổi quyền**, **duyệt chốt lương**, **xuất báo cáo tổng hợp**, **khóa nhân viên**) yêu cầu đã xác thực MFA (AAL2). Thao tác xóa luôn có hộp thoại xác nhận riêng.
 - **Không chia sẻ tài khoản Admin**. Nhập sai mật khẩu 5 lần tài khoản sẽ tự khóa tạm để chống dò mật khẩu.
 
 ## 2. Quản lý nhân sự & thu hồi quyền khi nghỉ việc
@@ -17,7 +17,7 @@
 ## 3. Chốt lương & phát phiếu lương (`/payroll`)
 1. Chọn **Chi nhánh** và **Kỳ lương** → bấm **Tính lương nháp**.
 2. Kiểm tra số giờ công, OT, thưởng/phạt, BHXH, thuế TNCN (tham số luật lấy từ bảng `legal_params`).
-3. Bấm **Chốt & duyệt kỳ lương** (yêu cầu MFA + xác nhận mật khẩu) → hệ thống khóa kỳ lương và phát phiếu lương PDF cho từng nhân viên.
+3. Bấm **Chốt & duyệt kỳ lương** (yêu cầu MFA) → hệ thống khóa kỳ lương và phát phiếu lương PDF cho từng nhân viên.
 
 ## 4. Báo cáo, kiểm kê & tham số pháp lý (`/reports`)
 - Xem doanh thu, giá vốn (BQGQ), lãi gộp, chi phí nhân sự theo ngày/tháng toàn chuỗi hoặc từng chi nhánh; xuất **CSV / XLSX** cho kế toán.

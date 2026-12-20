@@ -234,6 +234,7 @@ export interface BulkImportResult {
 }
 
 export interface AdminUserService {
+  writeUserExportAudit?(actor: AuthActor, metadata: { row_count: number; include_sensitive: boolean; total: number; truncated: boolean }): Promise<void>;
   listUsers?(actor?: AuthActor, query?: ListUsersQuery): Promise<AdminUserListItem[] | ListUsersResult>;
   getUserDetail?(actor: AuthActor, userId: string): Promise<AdminUserDetail | null>;
   getTargetAccessMeta?(userId: string): Promise<{ id: string; role: AppRole; branch_id: string | null; created_by: string | null } | null>;
@@ -524,16 +525,17 @@ export function createAdminServicesFromClient(
 
   const authVerifier: AuthVerifier = {
     async verifyBearerToken(token: string): Promise<AuthActor | null> {
+      // Speculative profile read is only a latency hint. Authority remains getUser + ID equality.
+      let hintedId: string | null = null;
+      try { const sub=JSON.parse(Buffer.from(token.split('.')[1]??'','base64url').toString()).sub; if(typeof sub==='string' && /^[0-9a-f-]{36}$/i.test(sub))hintedId=sub; } catch { /* opaque tokens: normal path */ }
+      const loadProfile=(id:string)=>supabase.from('profiles').select('id, role, branch_id, is_active').eq('id',id).single<ProfileRow>();
+      const speculative=hintedId?Promise.resolve(loadProfile(hintedId)):null;
       const { data: userData, error: authError } = await supabase.auth.getUser(token);
       if (authError || !userData.user) {
+        if(speculative)await speculative;
         return null;
       }
-
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('id, role, branch_id, is_active')
-        .eq('id', userData.user.id)
-        .single<ProfileRow>();
+      const { data: profile, error: profileError } = hintedId===userData.user.id && speculative ? await speculative : await loadProfile(userData.user.id);
 
       if (profileError || !profile) {
         return null;
@@ -552,6 +554,9 @@ export function createAdminServicesFromClient(
   };
 
   const adminUserService: AdminUserService = {
+    async writeUserExportAudit(actor, metadata) {
+      await writeAudit({ actor: actor.id, actor_role: actor.role, source: 'service', action: 'ADMIN_EXPORT_USERS', entity: 'profiles', entity_id: 'export', old_data: null, new_data: metadata });
+    },
     async createUser(actor: AuthActor, input: CreateUserInput): Promise<CreatedUser> {
       const generated = !input.password;
       const effectivePassword = input.password ?? generateTemporaryPassword(18);

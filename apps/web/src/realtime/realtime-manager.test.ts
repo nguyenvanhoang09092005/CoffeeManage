@@ -21,11 +21,12 @@ interface MockChannelRecord {
     filter?: string;
     cb: (payload: { eventType: string; new?: Record<string, unknown>; old?: Record<string, unknown> }) => void;
   }>;
+  systemHandlers: Array<(payload: { status?: string; extension?: string; message?: string }) => void>;
   subscribeCb?: (status: ChannelSubscribeStatus) => void;
   channel: RealtimeChannelLike;
 }
 
-function createMockRealtimeClient() {
+function createMockRealtimeClient(opts?: { syncCloseOnRemove?: boolean }) {
   const created: MockChannelRecord[] = [];
   const removed: RealtimeChannelLike[] = [];
 
@@ -34,16 +35,24 @@ function createMockRealtimeClient() {
       const rec: MockChannelRecord = {
         name,
         handlers: [],
+        systemHandlers: [],
         channel: null as unknown as RealtimeChannelLike,
       };
       const ch: RealtimeChannelLike = {
-        on(_type, filter, cb) {
-          rec.handlers.push({
-            table: filter.table,
-            event: filter.event,
-            filter: filter.filter,
-            cb,
-          });
+        on(type: string, filter: unknown, cb: unknown) {
+          if (type === 'system') {
+            rec.systemHandlers.push(
+              cb as (payload: { status?: string; extension?: string; message?: string }) => void,
+            );
+          } else {
+            const pgFilter = filter as { table: string; event: string; filter?: string };
+            rec.handlers.push({
+              table: pgFilter.table,
+              event: pgFilter.event,
+              filter: pgFilter.filter,
+              cb: cb as (payload: { eventType: string; new?: Record<string, unknown>; old?: Record<string, unknown> }) => void,
+            });
+          }
           return ch;
         },
         subscribe(cb) {
@@ -57,6 +66,10 @@ function createMockRealtimeClient() {
     },
     removeChannel(ch) {
       removed.push(ch);
+      if (opts?.syncCloseOnRemove) {
+        const rec = created.find((r) => r.channel === ch);
+        rec?.subscribeCb?.('CLOSED');
+      }
       return Promise.resolve('ok');
     },
   };
@@ -130,22 +143,27 @@ describe('RealtimeManager', () => {
     const orderHandler = created[0]?.handlers.find((h) => h.table === 'orders');
     expect(orderHandler).toBeDefined();
 
-    // Burst of 4 rapid order updates within 150ms debounce window
+    // Burst coalesced within the 400ms debounce window
     orderHandler?.cb({ eventType: 'INSERT', new: { id: 'o-1' } });
     orderHandler?.cb({ eventType: 'UPDATE', new: { id: 'o-1' } });
-    orderHandler?.cb({ eventType: 'UPDATE', new: { id: 'o-2' } });
+    orderHandler?.cb({ eventType: 'UPDATE', new: { id: 'o-2', status: 'paid' } });
     orderHandler?.cb({ eventType: 'UPDATE', new: { id: 'o-3' } });
+    created[0]?.handlers.find(h => h.table === 'stock_shortages')?.cb({ eventType: 'INSERT', new: { id: 'ss-1' } });
 
     expect(invalidateSpy).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(160);
+    vi.advanceTimersByTime(410);
 
-    // Only kds-orders and cashier-orders invalidated once (not cash-shifts or order-menu)
+    // Orders also invalidate related payments and invoices, once per key.
     expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0]?.[0]).toHaveLength(2);
+    expect(listener.mock.calls[0]?.[0]?.[0]?.affectsReports).toBe(true);
     const calledKeys = invalidateSpy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
     expect(calledKeys).toEqual([
       JSON.stringify(['kds-orders', 'b-1']),
       JSON.stringify(['cashier-orders', 'b-1']),
+      JSON.stringify(['cashier-payments', 'b-1']),
+      JSON.stringify(['cashier-invoices', 'b-1']),
     ]);
 
     manager.disconnectAll();
@@ -257,8 +275,7 @@ describe('RealtimeManager', () => {
         }
         if (role === 'manager' && domain === 'admin') {
           // Manager must always have branch_id filter on branch-scoped tables
-          const payrollSpec = specs.find((s) => s.table === 'payroll_periods');
-          expect(payrollSpec?.filter).toBe('branch_id=eq.b-1');
+          expect(specs.map(s => s.table)).toEqual(['report_refresh_log']);
         }
       }
     }
@@ -280,11 +297,140 @@ describe('RealtimeManager', () => {
     manager.acquire('self', 'p1');
     manager.acquire('ops', 'p2');
     manager.acquire('admin', 'p3');
-    expect(created).toHaveLength(3);
+    expect(created).toHaveLength(2);
 
     manager.disconnectAll();
-    expect(removed).toHaveLength(3);
+    expect(removed).toHaveLength(2);
     expect(manager.getActiveChannelCount()).toBe(0);
     expect(manager.getStatus()).toBe('disconnected');
+  });
+
+  it('Bug 1: isolates failing table on system error without breaking valid tables and never lies about connected status', () => {
+    const { client, created, removed } = createMockRealtimeClient({ syncCloseOnRemove: true });
+    const queryClient = new QueryClient();
+
+    const manager = new RealtimeManager({
+      client,
+      queryClient,
+      context: { userId: 'u-1', role: 'staff', branchId: 'b-1' },
+      enableMultiTab: false,
+    });
+
+    manager.acquire('ops', 'kds');
+    expect(created).toHaveLength(1);
+    expect(created[0]?.handlers.some((h) => h.table === 'stock_shortages')).toBe(true);
+    expect(created[0]?.handlers.some((h) => h.table === 'orders')).toBe(true);
+
+    // Server sends SUBSCRIBED then system error for stock_shortages
+    created[0]?.subscribeCb?.('SUBSCRIBED');
+    expect(manager.getStatus()).toBe('connected');
+
+    created[0]?.systemHandlers.forEach((fn) =>
+      fn({
+        status: 'error',
+        extension: 'postgres_changes',
+        message: 'Unable to subscribe to changes: [event: *, schema: public, table: stock_shortages]',
+      }),
+    );
+
+    // Broken channel removed, new channel opened WITHOUT stock_shortages but WITH orders
+    expect(removed).toHaveLength(1);
+    expect(created).toHaveLength(2);
+    expect(created[1]?.handlers.some((h) => h.table === 'stock_shortages')).toBe(false);
+    expect(created[1]?.handlers.some((h) => h.table === 'orders')).toBe(true);
+    expect(manager.getStatus()).not.toBe('connected');
+
+    created[1]?.subscribeCb?.('SUBSCRIBED');
+    expect(manager.getStatus()).toBe('connected');
+
+    // Generic system error without table name must NOT stay connected
+    created[1]?.systemHandlers.forEach((fn) =>
+      fn({ status: 'error', extension: 'postgres_changes', message: 'internal error' }),
+    );
+    expect(manager.getStatus()).toBe('reconnecting');
+
+    manager.disconnectAll();
+  });
+
+  it('Bug 2: closes channels on offline, recreates on online, and runs targeted catch-up resync without duplicate reconnects', () => {
+    const { client, created, removed } = createMockRealtimeClient({ syncCloseOnRemove: true });
+    const queryClient = new QueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    const manager = new RealtimeManager({
+      client,
+      queryClient,
+      context: { userId: 'u-1', role: 'staff', branchId: 'b-1' },
+      enableMultiTab: false,
+    });
+
+    const listener = vi.fn();
+    manager.acquire('ops', 'kds', listener);
+    created[0]?.subscribeCb?.('SUBSCRIBED');
+    expect(manager.getStatus()).toBe('connected');
+    expect(manager.getActiveChannelCount()).toBe(1);
+
+    // Simulate network drop -> must close channel & transition to disconnected
+    window.dispatchEvent(new Event('offline'));
+    expect(manager.getStatus()).toBe('disconnected');
+    expect(manager.getActiveChannelCount()).toBe(0);
+    expect(removed).toHaveLength(1);
+
+    // Duplicate offline event is a no-op
+    window.dispatchEvent(new Event('offline'));
+    expect(removed).toHaveLength(1);
+
+    // Simulate network recovery -> recreates channel
+    window.dispatchEvent(new Event('online'));
+    expect(created).toHaveLength(2);
+    expect(manager.getStatus()).toBe('reconnecting');
+
+    // Duplicate online event must NOT create a duplicate channel
+    window.dispatchEvent(new Event('online'));
+    expect(created).toHaveLength(2);
+
+    // When re-subscribed, runs targeted catch-up invalidation (never full cache) + notifies listener
+    invalidateSpy.mockClear();
+    created[1]?.subscribeCb?.('SUBSCRIBED');
+    expect(manager.getStatus()).toBe('connected');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(invalidateSpy).toHaveBeenCalled();
+    // Ensure every invalidation has a specific queryKey (no full-cache invalidateQueries())
+    for (const call of invalidateSpy.mock.calls) {
+      expect(call[0]?.queryKey).toBeDefined();
+      expect(call[0]?.refetchType).toBe('active');
+    }
+
+    manager.disconnectAll();
+  });
+
+  it('Bug 3: synchronous CLOSED inside removeChannel does not cause Maximum call stack size exceeded', () => {
+    const { client, created, removed } = createMockRealtimeClient({ syncCloseOnRemove: true });
+    const queryClient = new QueryClient();
+
+    const manager = new RealtimeManager({
+      client,
+      queryClient,
+      context: { userId: 'u-1', role: 'staff', branchId: 'b-1' },
+      gracePeriodMs: 0,
+      enableMultiTab: false,
+    });
+
+    // Rapid acquire/release cycles simulating 21 SPA navigations
+    for (let i = 0; i < 25; i += 1) {
+      const release = manager.acquire('ops', `nav-${i}`);
+      created[created.length - 1]?.subscribeCb?.('SUBSCRIBED');
+      release();
+    }
+
+    expect(removed.length).toBe(25);
+    expect(manager.getActiveChannelCount()).toBe(0);
+
+    // Also verify CHANNEL_ERROR with sync CLOSED inside removeChannel does not recurse
+    manager.acquire('ops', 'err-test');
+    const last = created[created.length - 1];
+    expect(() => last?.subscribeCb?.('CHANNEL_ERROR')).not.toThrow();
+
+    manager.disconnectAll();
   });
 });

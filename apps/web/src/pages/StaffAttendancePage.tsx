@@ -147,8 +147,7 @@ export default function StaffAttendancePage() {
     void refresh();
   }, [refresh]);
 
-  useRealtimeTables('self', ['devices'], () => void refresh(), Boolean(profile));
-  useRealtimeTables('workforce', ['attendance_corrections'], () => void refresh(), Boolean(profile?.branchId));
+  useRealtimeTables('workforce', ['attendance_corrections', 'devices'], () => void refresh(), Boolean(profile?.branchId));
 
   const selfieEnabled = Boolean(branchConfig?.selfieRequired || selfieFlagEnabled);
 

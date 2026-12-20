@@ -15,6 +15,7 @@ import {
   shortOrderCode,
 } from '../features/operations/format';
 import { useOperations } from '../features/operations/operations-context';
+import { mergeOrderEvent, mergeOrdersByUpdatedAt } from '../features/operations/order-merge';
 import type { OrderRecord, OrderStatus } from '../features/operations/types';
 import { useRealtimeDomain, useRealtimeManager } from '../realtime/RealtimeProvider';
 
@@ -109,7 +110,8 @@ export default function KdsPage() {
           playOrderChime();
         }
       }
-      return sortKdsOrders(rows);
+      const current = queryClient.getQueryData<OrderRecord[]>(queryKey) ?? [];
+      return sortKdsOrders(mergeOrdersByUpdatedAt(current, rows));
     },
   });
 
@@ -135,11 +137,8 @@ export default function KdsPage() {
       }
 
       queryClient.setQueryData<OrderRecord[]>(queryKey, (current = []) => {
-        const filtered = current.filter((o) => o.id !== incoming.id);
-        if (event.eventType === 'DELETE' || !KDS_STATUSES.includes(incoming.status)) {
-          return sortKdsOrders(filtered);
-        }
-        return sortKdsOrders([incoming, ...filtered]);
+        const merged = mergeOrderEvent(current, incoming, event.eventType === 'DELETE');
+        return sortKdsOrders(merged.filter((order) => KDS_STATUSES.includes(order.status)));
       });
     });
 
@@ -153,13 +152,9 @@ export default function KdsPage() {
       setErrorMsg(null);
       setVoidingOrderId(null);
       setVoidReason('');
-      queryClient.setQueryData<OrderRecord[]>(queryKey, (current = []) => {
-        const without = current.filter((o) => o.id !== updated.id);
-        if (!KDS_STATUSES.includes(updated.status)) {
-          return sortKdsOrders(without);
-        }
-        return sortKdsOrders([updated, ...without]);
-      });
+      queryClient.setQueryData<OrderRecord[]>(queryKey, (current = []) =>
+        sortKdsOrders(mergeOrderEvent(current, updated).filter((order) => KDS_STATUSES.includes(order.status))),
+      );
     },
     onError: (err: Error) => {
       setErrorMsg(err.message);

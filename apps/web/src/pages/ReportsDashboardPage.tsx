@@ -398,13 +398,28 @@ export default function ReportsDashboardPage() {
   syncTodayClockRef.current = syncTodayClock;
 
   const realtimeManager = useRealtimeManager();
+  const rtRefreshInFlightRef = useRef(false);
 
   // Realtime-driven dashboard refresh: replaces blind 60s polling when RealtimeManager is active.
-  useRealtimeTables('admin', ['report_refresh_log'], () => void loadSummaryRef.current(true));
+  const syncDashboard = () => {
+    if (!syncTodayClockRef.current()) void loadSummaryRef.current(true);
+    void loadInventoryAlerts(true);
+  };
+  useRealtimeTables('admin', ['report_refresh_log'], syncDashboard);
   useRealtimeTables(
     'ops',
-    preset === 'today' ? ['stock_shortages', 'payments', 'cash_shifts'] : ['stock_shortages'],
-    () => void loadSummaryRef.current(true),
+    ['orders', 'cash_shifts', 'stock_shortages'],
+    (events) => {
+      if (events.every(e => e.table === 'orders' && e.orderStatus && !e.affectsReports)) return;
+      const paidChanged = events.some(e => e.affectsReports);
+      if (preset !== 'today' || !paidChanged) { syncDashboard(); return; }
+      if (rtRefreshInFlightRef.current) return;
+      rtRefreshInFlightRef.current = true;
+      void reportsClient.refreshReports({ fastOnly: true }).catch(() => undefined).finally(() => {
+        rtRefreshInFlightRef.current = false;
+        syncDashboard();
+      });
+    },
     Boolean(state.profile?.branchId),
   );
 

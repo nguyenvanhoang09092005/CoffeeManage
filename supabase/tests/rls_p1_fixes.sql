@@ -124,19 +124,30 @@ from public.orders where client_key = '44444444-4444-4444-4444-444444444442';
 -- ===== Mục 4: advance_order giữ quyền staff thu ngân ('paid' kèm payment hợp lệ), vẫn chặn 'void', chặn chi nhánh khác & khóa =====
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select public.open_cash_shift(500000);
 insert into public.order_items(order_id, menu_item_id, qty)
 values ((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), '33333333-3333-3333-3333-333333333333', 1);
-select case when (
-  public.advance_order(
-    (select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'sent'
-  )
-).status = 'sent'
-  and (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'preparing')).status = 'preparing'
-  and (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'ready')).status = 'ready'
-  and (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'served')).status = 'served'
-  and (public.record_payment((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'cash', 25000)).amount_vnd = 25000
-  and (public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'paid')).status = 'paid'
-then 'PASS' else 'FAIL' end || ' M4: staff thu ngân chuyển được đơn từ open tới paid';
+reset role;
+update public.orders set total_vnd = 25000
+where client_key = '44444444-4444-4444-4444-444444444441';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'sent');
+select public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'preparing');
+select public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'ready');
+select public.advance_order((select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'), 'served');
+select public.pay_and_complete_order(
+  (select id from public.orders where client_key = '44444444-4444-4444-4444-444444444441'),
+  'cash',
+  25000,
+  null,
+  (select id from public.cash_shifts where branch_id = '11111111-1111-1111-1111-111111111111' and status = 'open')
+);
+select case when o.status = 'paid' and p.status = 'completed' and p.amount_vnd = 25000
+  then 'PASS' else 'FAIL' end || ' M4: staff thu ngân chuyển được đơn từ open tới paid'
+from public.orders o
+join public.payments p on p.order_id = o.id
+where o.client_key = '44444444-4444-4444-4444-444444444441';
 
 -- Staff CN2 không advance được đơn CN1
 reset role;

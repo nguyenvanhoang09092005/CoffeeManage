@@ -3,7 +3,6 @@ import {
   LocateFixed,
   Pencil,
   Plus,
-  RefreshCw,
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
@@ -11,7 +10,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { ConfirmDeleteDialog } from '../components/ui/ConfirmDeleteDialog';
 import { Input } from '../components/ui/input';
+import { useRefreshFallback } from '../realtime/use-refresh-fallback';
 import {
   BranchFormSchema,
   translateAdminUserError,
@@ -32,7 +33,9 @@ export default function AdminBranchesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<BranchChoice | null>(null);
 
   // Create/Edit form state
   const [showForm, setShowForm] = useState(false);
@@ -57,12 +60,14 @@ export default function AdminBranchesPage() {
       setError(translateAdminUserError(err));
     } finally {
       setLoading(false);
+      setLastUpdatedAt(new Date().toISOString());
     }
   }, [client]);
 
   useEffect(() => {
     void loadBranches();
   }, [loadBranches]);
+  useRefreshFallback(loadBranches, true, 45_000);
 
   function openCreate() {
     setEditingId(null);
@@ -194,20 +199,16 @@ export default function AdminBranchesPage() {
     }
   }
 
-  async function handleDelete(branch: BranchChoice) {
-    if (
-      !window.confirm(
-        `Xóa chi nhánh "${branch.name}"? Chỉ xóa được nếu chi nhánh chưa có nhân viên, đơn hàng hoặc dữ liệu vận hành.`,
-      )
-    ) {
-      return;
-    }
+  async function handleDelete() {
+    const branch = deleteTarget;
+    if (!branch) return;
     setBusy(true);
     setError(null);
     setFeedback(null);
     try {
       await client.deleteBranch?.(branch.id);
       setFeedback(`Đã xóa chi nhánh "${branch.name}".`);
+      setDeleteTarget(null);
       await loadBranches();
     } catch (err) {
       setError(translateAdminUserError(err));
@@ -227,9 +228,9 @@ export default function AdminBranchesPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void loadBranches()} disabled={loading}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Làm mới
-          </Button>
+          <span className="text-xs text-muted-foreground">
+            Tự cập nhật · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+          </span>
           <Button size="sm" onClick={openCreate}>
             <Plus className="h-4 w-4" aria-hidden="true" /> Thêm chi nhánh
           </Button>
@@ -428,7 +429,7 @@ export default function AdminBranchesPage() {
                         variant="ghost"
                         className="text-destructive"
                         disabled={busy}
-                        onClick={() => void handleDelete(b)}
+                        onClick={() => setDeleteTarget(b)}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" /> Xóa
                       </Button>
@@ -440,6 +441,18 @@ export default function AdminBranchesPage() {
           )}
         </CardContent>
       </Card>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        title="Xóa chi nhánh"
+        description={
+          deleteTarget
+            ? `Xóa chi nhánh "${deleteTarget.name}"? Chỉ xóa được nếu chi nhánh chưa có nhân viên, đơn hàng hoặc dữ liệu vận hành. Hành động này không thể hoàn tác.`
+            : undefined
+        }
+        busy={busy}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleDelete()}
+      />
     </section>
   );
 }

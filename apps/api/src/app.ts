@@ -1,6 +1,7 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import { cacheAuthVerifier } from './services/auth-cache.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { createClient } from '@supabase/supabase-js';
 import type { ApiEnv } from './config/env.js';
@@ -93,6 +94,7 @@ export interface BuildAppOptions {
 }
 
 export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): FastifyInstance {
+  let cachedAuth: ReturnType<typeof cacheAuthVerifier> | undefined;
   const enableLogger = options.logger ?? true;
 
   const app = Fastify({
@@ -132,6 +134,11 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
     global: true,
     max: 100,
     timeWindow: '1 minute',
+    keyGenerator: async request => {
+      const token=/^Bearer\s+(.+)$/i.exec(request.headers.authorization??'')?.[1];
+      const actor=token&&cachedAuth?await cachedAuth.verifyBearerToken(token):null;
+      return actor?.isActive ? `user:${actor.id}` : `ip:${request.ip}`;
+    },
     errorResponseBuilder: (_request, context) => ({
       statusCode: context.statusCode,
       error: {
@@ -141,6 +148,8 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
     }),
   });
   app.register(cors, {
+    // Browser preflights must allow the methods used by our API routes.
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     origin: (origin, callback) => {
       if (!origin) {
         callback(null, false);
@@ -323,6 +332,15 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
       );
   }
 
+  if (authVerifier) {
+    cachedAuth=cacheAuthVerifier(authVerifier);
+    authVerifier=cachedAuth;
+    app.addHook('onResponse', async (request,reply)=>{
+      const token=/^Bearer\s+(.+)$/i.exec(request.headers.authorization??'')?.[1];
+      if(token && [401,403].includes(reply.statusCode))cachedAuth?.invalidateToken(token);
+      if(request.method!=='GET' && request.url.startsWith('/admin/users') && reply.statusCode<300)cachedAuth?.clear();
+    });
+  }
   if (authVerifier && reportService) {
     const verifiedAuth = authVerifier;
     const verifiedReport = reportService;
@@ -330,7 +348,7 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
       registerReportRoutes(scopedApp, {
         authVerifier: verifiedAuth,
         reportService: verifiedReport,
-        summaryRateLimitMax: options.reportSummaryRateLimitMax ?? 30,
+        summaryRateLimitMax: options.reportSummaryRateLimitMax ?? 120,
         exportRateLimitMax: options.reportExportRateLimitMax ?? 5,
       });
     });

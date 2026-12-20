@@ -30,6 +30,7 @@ import { Alert, AlertDescription } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { ConfirmDeleteDialog } from '../ui/ConfirmDeleteDialog';
 import { Input } from '../ui/input';
 
 const ROLE_OPTIONS: AppRole[] = ['staff', 'manager', 'admin'];
@@ -119,8 +120,9 @@ export function EmployeeDetailPanel({
 
   // Lifecycle action dialogs
   const [actionMode, setActionMode] = useState<
-    null | 'suspend' | 'lock' | 'offboard' | 'soft_delete' | 'hard_delete' | 'req_lock' | 'req_offboard'
+    null | 'suspend' | 'lock' | 'offboard' | 'req_lock' | 'req_offboard'
   >(null);
+  const [deleteMode, setDeleteMode] = useState<'soft' | 'hard' | null>(null);
   const [actionReason, setActionReason] = useState('');
   const [suspendUntil, setSuspendUntil] = useState('');
   const [confirmEmail, setConfirmEmail] = useState('');
@@ -238,22 +240,32 @@ export function EmployeeDetailPanel({
         await client.offboardUser?.(user.id, actionReason.trim() || undefined);
         setActionMode(null);
         await onUpdated(`Đã đánh dấu nghỉ việc và thu hồi thiết bị của ${user.full_name}.`);
-      } else if (actionMode === 'soft_delete') {
-        await client.softDeleteUser?.(user.id, actionReason.trim() || undefined);
-        setActionMode(null);
-        await onUpdated(`Đã xóa mềm tài khoản ${user.full_name} (giữ nguyên dữ liệu chấm công/lương/audit).`);
-        onClose();
-      } else if (actionMode === 'hard_delete') {
-        if (!confirmEmail.trim()) {
-          setError('Vui lòng gõ lại email của nhân sự để xác nhận xóa vĩnh viễn.');
-          setBusy(false);
+      }
+    } catch (err) {
+      setError(translateAdminUserError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteConfirm() {
+    if (!deleteMode) return;
+    setError(null);
+    setBusy(true);
+    try {
+      if (deleteMode === 'hard') {
+        if (!user.email || confirmEmail.trim().toLowerCase() !== user.email.toLowerCase()) {
+          setError('Vui lòng gõ lại chính xác email của nhân sự để xác nhận xóa vĩnh viễn.');
           return;
         }
         await client.hardDeleteUser?.(user.id, confirmEmail.trim());
-        setActionMode(null);
         await onUpdated(`Đã xóa vĩnh viễn tài khoản ${user.full_name}.`);
-        onClose();
+      } else {
+        await client.softDeleteUser?.(user.id, actionReason.trim() || undefined);
+        await onUpdated(`Đã xóa mềm tài khoản ${user.full_name} (giữ nguyên dữ liệu chấm công/lương/audit).`);
       }
+      setDeleteMode(null);
+      onClose();
     } catch (err) {
       setError(translateAdminUserError(err));
     } finally {
@@ -788,7 +800,7 @@ export function EmployeeDetailPanel({
                         variant="destructive"
                         disabled={busy}
                         onClick={() => {
-                          setActionMode('soft_delete');
+                          setDeleteMode('soft');
                           setActionReason('');
                         }}
                       >
@@ -800,7 +812,7 @@ export function EmployeeDetailPanel({
                         disabled={busy}
                         className="text-destructive"
                         onClick={() => {
-                          setActionMode('hard_delete');
+                          setDeleteMode('hard');
                           setConfirmEmail('');
                         }}
                       >
@@ -822,21 +834,15 @@ export function EmployeeDetailPanel({
                       {actionMode === 'lock' && 'Xác nhận khóa tài khoản & thu hồi phiên'}
                       {actionMode === 'offboard' &&
                         'Xác nhận nghỉ việc (thu hồi thiết bị chấm công & phiên, giữ lịch sử)'}
-                      {actionMode === 'soft_delete' &&
-                        'Xác nhận xóa mềm (ẩn khỏi danh sách, giữ chấm công/lương/audit theo luật)'}
-                      {actionMode === 'hard_delete' &&
-                        'Xác nhận XÓA VĨNH VIỄN (chỉ thực hiện được nếu chưa có dữ liệu nghiệp vụ)'}
                     </p>
-                    {actionMode !== 'hard_delete' ? (
-                      <Input
-                        value={actionReason}
-                        onChange={(e) => setActionReason(e.target.value)}
-                        placeholder={
-                          actionMode === 'suspend' ? 'Lý do tạm dừng (bắt buộc, ≥3 ký tự)' : 'Lý do (tùy chọn)'
-                        }
-                        required={actionMode === 'suspend'}
-                      />
-                    ) : null}
+                    <Input
+                      value={actionReason}
+                      onChange={(e) => setActionReason(e.target.value)}
+                      placeholder={
+                        actionMode === 'suspend' ? 'Lý do tạm dừng (bắt buộc, ≥3 ký tự)' : 'Lý do (tùy chọn)'
+                      }
+                      required={actionMode === 'suspend'}
+                    />
                     {actionMode === 'suspend' ? (
                       <label className="block space-y-1 text-xs">
                         <span>Tự kích hoạt lại vào lúc (tùy chọn):</span>
@@ -844,20 +850,6 @@ export function EmployeeDetailPanel({
                           type="datetime-local"
                           value={suspendUntil}
                           onChange={(e) => setSuspendUntil(e.target.value)}
-                        />
-                      </label>
-                    ) : null}
-                    {actionMode === 'hard_delete' ? (
-                      <label className="block space-y-1 text-xs">
-                        <span>
-                          Gõ lại chính xác email <strong>{user.email}</strong> để xác nhận:
-                        </span>
-                        <Input
-                          type="email"
-                          value={confirmEmail}
-                          onChange={(e) => setConfirmEmail(e.target.value)}
-                          placeholder={user.email ?? 'email@quan.vn'}
-                          required
                         />
                       </label>
                     ) : null}
@@ -876,6 +868,40 @@ export function EmployeeDetailPanel({
                     </div>
                   </form>
                 ) : null}
+                <ConfirmDeleteDialog
+                  open={deleteMode !== null}
+                  title={deleteMode === 'hard' ? 'Xác nhận xóa vĩnh viễn' : 'Xác nhận xóa mềm'}
+                  description={
+                    deleteMode === 'hard'
+                      ? `Xóa vĩnh viễn tài khoản ${user.full_name}? Chỉ thực hiện được nếu chưa có dữ liệu nghiệp vụ. Hành động này không thể hoàn tác.`
+                      : `Xóa mềm tài khoản ${user.full_name}? Dữ liệu chấm công, lương và audit được giữ lại. Hành động này không thể hoàn tác.`
+                  }
+                  busy={busy}
+                  confirmDisabled={deleteMode === 'hard' && (!user.email || confirmEmail.trim().toLowerCase() !== user.email.toLowerCase())}
+                  onCancel={() => setDeleteMode(null)}
+                  onConfirm={() => void handleDeleteConfirm()}
+                >
+                  {deleteMode === 'soft' ? (
+                    <Input
+                      value={actionReason}
+                      onChange={(e) => setActionReason(e.target.value)}
+                      placeholder="Lý do (tùy chọn)"
+                    />
+                  ) : (
+                    <label className="block space-y-1 text-xs">
+                      <span>
+                        Gõ lại chính xác email <strong>{user.email}</strong> để xác nhận:
+                      </span>
+                      <Input
+                        type="email"
+                        value={confirmEmail}
+                        onChange={(e) => setConfirmEmail(e.target.value)}
+                        placeholder={user.email ?? 'email@quan.vn'}
+                        required
+                      />
+                    </label>
+                  )}
+                </ConfirmDeleteDialog>
               </div>
             ) : null}
           </div>

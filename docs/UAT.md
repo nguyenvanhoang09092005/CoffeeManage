@@ -35,7 +35,7 @@
 5. **Báo cáo chi nhánh**: Xem doanh thu/lãi gộp/giờ công ngày của `CN-A`, xuất CSV; xác nhận **không** xem được dữ liệu `CN-B` (cô lập chi nhánh).
 
 ### C. Vai trò Admin (Chủ quán / Kế toán)
-1. **Quản lý tài khoản & phân quyền**: Tạo nhân viên mới (không có trang tự đăng ký công khai), đổi vai trò (yêu cầu AAL2 + nhập lại mật khẩu trong 5 phút).
+1. **Quản lý tài khoản & phân quyền**: Tạo nhân viên mới (không có trang tự đăng ký công khai), đổi vai trò (yêu cầu AAL2; phiên đăng nhập lâu vẫn thao tác được), thử xóa và kiểm tra hộp thoại Hủy/Xóa.
 2. **Chốt lương & phát phiếu**: Mở kỳ lương tháng, kiểm tra công thức BHXH/thuế TNCN/OT khớp bảng tính kế toán, duyệt chốt kỳ lương (AAL2), tải PDF phiếu lương.
 3. **Báo cáo tổng hợp & hóa đơn điện tử**: Xem dashboard toàn chuỗi (`CN-A` + `CN-B`), xuất XLSX/CSV, kiểm tra tạo bản ghi hóa đơn điện tử (adapter).
 4. **Thu hồi quyền khi nhân viên nghỉ việc**: Vào `/admin/privacy` chạy `offboard_employee` cho `uat.locked` → tài khoản bị khóa, thu hồi thiết bị, đăng xuất cưỡng bức mọi phiên; kiểm tra `uat.locked` không còn gọi được bất kỳ API/bảng nào.

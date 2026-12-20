@@ -19,6 +19,7 @@ const CHROME_PATH = fs.existsSync('C:\\Program Files\\Google\\Chrome\\Applicatio
 
 const EVIDENCE_DIR = path.resolve('docs/audit/evidence/realtime');
 const RESULTS_JSON = path.resolve('tmp/realtime-e2e-results.json');
+const POLLING_DEADLINE_MS = 55000; // <=45s polling + transport/render tolerance
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 fs.mkdirSync(path.dirname(RESULTS_JSON), { recursive: true });
 
@@ -153,29 +154,34 @@ function attachTelemetry(page, label) {
     telemetry.wsSockets += 1;
     ws.on('framesent', (frame) => {
       try {
-        const msg = JSON.parse(String(frame.payload));
-        if (msg.event === 'phx_join') telemetry.wsJoins.push({ topic: msg.topic, ts: Date.now() });
-        if (msg.event === 'phx_leave') telemetry.wsLeaves.push({ topic: msg.topic, ts: Date.now() });
+        const parsed = JSON.parse(String(frame.payload));
+        const topic = Array.isArray(parsed) ? parsed[2] : parsed.topic;
+        const event = Array.isArray(parsed) ? parsed[3] : parsed.event;
+        if (event === 'phx_join') telemetry.wsJoins.push({ topic, ts: Date.now() });
+        if (event === 'phx_leave') telemetry.wsLeaves.push({ topic, ts: Date.now() });
       } catch {
         // non-json frame
       }
     });
     ws.on('framereceived', (frame) => {
       try {
-        const msg = JSON.parse(String(frame.payload));
-        if (msg.event === 'phx_reply' || msg.event === 'system') {
+        const parsed = JSON.parse(String(frame.payload));
+        const topic = Array.isArray(parsed) ? parsed[2] : parsed.topic;
+        const event = Array.isArray(parsed) ? parsed[3] : parsed.event;
+        const payload = Array.isArray(parsed) ? parsed[4] : parsed.payload;
+        if (event === 'phx_reply' || event === 'system') {
           telemetry.wsReplies.push({
-            event: msg.event,
-            topic: msg.topic,
-            status: msg.payload?.status,
-            message: msg.payload?.message || msg.payload?.response?.reason || null,
-            postgresChanges: msg.payload?.response?.postgres_changes || null,
+            event,
+            topic,
+            status: payload?.status,
+            message: payload?.message || payload?.response?.reason || null,
+            postgresChanges: payload?.response?.postgres_changes || null,
           });
         }
-        if (msg.event === 'postgres_changes') {
-          const data = msg.payload?.data || {};
+        if (event === 'postgres_changes') {
+          const data = payload?.data || {};
           telemetry.wsPostgresChanges.push({
-            topic: msg.topic,
+            topic,
             table: data.table,
             type: data.type,
             id: data.record?.id || data.old_record?.id || null,
@@ -299,6 +305,8 @@ async function main() {
 
     await cleanupE2eData({ verbose: false });
     report.baseline.before = await queryDbBaseline(resolved.databaseUrl);
+    const retained = ['alerts','cash_shifts','orders','report_refresh_log','stock_shortages'];
+    report.tests.push({ id: 'RT-SEC-08', name: 'Exact five-table publication', status: JSON.stringify(report.baseline.before.publicationTables) === JSON.stringify(retained) ? 'PASS' : 'FAIL', actual: report.baseline.before.publicationTables.join(', ') });
     console.log('Baseline before:', JSON.stringify(report.baseline.before));
 
     const fx = await provisionE2eFixtures();
@@ -432,6 +440,10 @@ async function main() {
           : `Đơn KHÔNG xuất hiện trên KDS sau ${latencyMs}ms (WS events: ${ordersWsEvents.length}; WS replies rt:ops: ${JSON.stringify(opsRepliesB.slice(-3))}).`,
         status: kdsAppeared ? 'PASS' : 'FAIL',
         latencyMs,
+        eventAt: new Date(tStart).toISOString(),
+        wsEventAt: ordersWsEvents[0] ? new Date(ordersWsEvents[0].ts).toISOString() : null,
+        uiUpdatedAt: kdsAppeared ? new Date(tStart + latencyMs).toISOString() : null,
+        wsEventCount: ordersWsEvents.length,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -493,6 +505,10 @@ async function main() {
           : `POS Thu ngân KHÔNG nhận được đơn Bàn 2 sau ${latencyMs}ms.`,
         status: cashierAppeared && noDuplicateRow && uniqueTransitions <= 4 ? 'PASS' : 'FAIL',
         latencyMs,
+        eventAt: new Date(tServe).toISOString(),
+        wsEventAt: wsOrderEventsA.length ? new Date(wsOrderEventsA[wsOrderEventsA.length - 1].ts).toISOString() : null,
+        uiUpdatedAt: cashierAppeared ? new Date(tServe + latencyMs).toISOString() : null,
+        wsEventCount: uniqueTransitions,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -588,6 +604,10 @@ async function main() {
         actual: `DB Payment=${paymentOk ? 'OK (1 giao dịch, 45.000đ)' : 'FAIL'}. Idempotency: ${idempotencyOk ? 'PASS' : 'FAIL'} (${idempotencyDetail}). Dashboard realtime auto-update không reload: ${dashboardAutoUpdated ? `YES (${dashLatencyMs}ms)` : `NO sau ${dashLatencyMs}ms (WS events payments/report_refresh_log: ${wsPayEventsB.length} — do migration 0017 chưa áp dụng lên Supabase live nên bảng payments & report_refresh_log chưa nằm trong publication supabase_realtime và MV chưa tự refresh)`}.`,
         status: paymentOk && idempotencyOk && dashboardAutoUpdated ? 'PASS' : 'FAIL',
         latencyMs: dashLatencyMs,
+        eventAt: new Date(tPay).toISOString(),
+        wsEventAt: wsPayEventsB[0] ? new Date(wsPayEventsB[0].ts).toISOString() : null,
+        uiUpdatedAt: dashboardAutoUpdated ? new Date(tPay + dashLatencyMs).toISOString() : null,
+        wsEventCount: wsPayEventsB.length,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -603,8 +623,6 @@ async function main() {
       telB.reset();
       await pageA.goto('http://localhost:5173/staff/inventory', { waitUntil: 'networkidle' });
       await pageB.goto('http://localhost:5173/manager/inventory', { waitUntil: 'networkidle' });
-      await waitForRealtimeStatus(pageA, 'connected', 10000);
-      await waitForRealtimeStatus(pageB, 'connected', 10000);
       await pageA.waitForTimeout(800);
 
       // Prepare PO via adminApi RPC, receive 1500ml then waste 800ml (leaving 700ml < min_qty 1000ml -> low stock alert)
@@ -645,7 +663,7 @@ async function main() {
       let invAutoSyncedB = false;
       let invLatencyMs = null;
       const invWaitStart = Date.now();
-      while (Date.now() - invWaitStart < 5000) {
+      while (Date.now() - invWaitStart < POLLING_DEADLINE_MS) {
         const textA = await pageA.locator('main').innerText().catch(() => '');
         const textB = await pageB.locator('main').innerText().catch(() => '');
         if (textA.includes('700')) invAutoSyncedA = true;
@@ -658,9 +676,7 @@ async function main() {
       }
       if (invLatencyMs === null) invLatencyMs = Date.now() - tInv;
 
-      // Reload Browser B to verify low-stock alert rendering in UI (separate from realtime check)
-      await pageB.reload({ waitUntil: 'networkidle' });
-      await pageB.waitForTimeout(1000);
+      // Verify the same automatically updated UI, without a reload that could mask stale data.
       const reloadedTextB = await pageB.locator('main').innerText().catch(() => '');
       const lowStockAlertRendered = /Sắp hết|Dưới mức tối thiểu|Thiếu|700/i.test(reloadedTextB);
       await pageB.screenshot({ path: path.join(EVIDENCE_DIR, '06_inventory_update.png'), fullPage: true });
@@ -673,10 +689,14 @@ async function main() {
         id: 'T5',
         name: 'Inventory Receive/Waste, Two-Session Sync & Low-Stock Alert',
         scenario: 'Mở kho trên Browser A (/staff/inventory) & Browser B (/manager/inventory). Nhập 1500ml và xuất hao hụt 800ml (còn 700ml < mức tối thiểu 1000ml).',
-        expected: 'Tồn kho cập nhật tự động trên cả 2 phiên không reload, hiển thị cảnh báo thiếu hàng.',
-        actual: `DB stock_levels=${lvl?.qty_base}ml (đúng 700ml). Realtime auto-sync không reload: BrowserA=${invAutoSyncedA}, BrowserB=${invAutoSyncedB} (WS stock_levels/stock_shortages events=${wsStockEvents.length} — do bảng stock_levels/stock_shortages chưa có trong supabase_realtime publication trên DB live). Sau reload Browser B: cảnh báo thiếu hàng hiển thị=${lowStockAlertRendered}.`,
+        expected: 'Tồn kho/cảnh báo tự cập nhật qua polling ≤45s + 10s dung sai, không reload và không đòi stock_levels WAL.',
+        actual: `DB stock_levels=${lvl?.qty_base}ml (đúng 700ml). Realtime auto-sync không reload: BrowserA=${invAutoSyncedA}, BrowserB=${invAutoSyncedB} (WS stock_levels/stock_shortages events=${wsStockEvents.length}). Sau reload Browser B: cảnh báo thiếu hàng hiển thị=${lowStockAlertRendered}.`,
         status: Number(lvl?.qty_base) === 700 && invAutoSyncedA && invAutoSyncedB && lowStockAlertRendered ? 'PASS' : 'FAIL',
         latencyMs: invLatencyMs,
+        eventAt: new Date(tInv).toISOString(),
+        wsEventAt: wsStockEvents[0] ? new Date(wsStockEvents[0].ts).toISOString() : null,
+        uiUpdatedAt: invAutoSyncedA && invAutoSyncedB ? new Date(tInv + invLatencyMs).toISOString() : null,
+        wsEventCount: wsStockEvents.length,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -692,7 +712,6 @@ async function main() {
       telB.reset();
       await pageB.goto('http://localhost:5173/manager/attendance', { waitUntil: 'networkidle' });
       await pageA.goto('http://localhost:5173/staff/attendance', { waitUntil: 'networkidle' });
-      await waitForRealtimeStatus(pageA, 'connected', 10000);
       await waitForRealtimeStatus(pageB, 'connected', 10000);
       await pageB.waitForTimeout(800);
 
@@ -715,23 +734,21 @@ async function main() {
       // Check DB for punch
       const { data: punchesDb } = await adminDb
         .from('attendance_punches')
-        .select('id, user_id, kind, status')
+        .select('id, user_id, kind, server_at, work_date')
         .eq('user_id', fx.users.staff.id);
       const punchCount = (punchesDb || []).length;
 
       // Observe Browser B ManagerAttendancePage WITHOUT reload for 5s
+      const staffIdPrefix = fx.users.staff.id.slice(0, 8);
       let mgrAutoUpdated = false;
       let attLatencyMs = null;
       const attStart = Date.now();
-      while (Date.now() - attStart < 5000) {
+      while (Date.now() - attStart < POLLING_DEADLINE_MS) {
         const textB = await pageB.locator('main').innerText().catch(() => '');
-        if (textB.includes(fx.users.staff.fullName) || /Đang làm|Đã vào ca|1/i.test(textB)) {
-          // Verify specifically staff name or punch appeared
-          if (textB.includes(fx.users.staff.fullName)) {
-            mgrAutoUpdated = true;
-            attLatencyMs = Date.now() - tPunch;
-            break;
-          }
+        if (textB.includes(fx.users.staff.fullName) || textB.includes(staffIdPrefix)) {
+          mgrAutoUpdated = true;
+          attLatencyMs = Date.now() - tPunch;
+          break;
         }
         await pageB.waitForTimeout(400);
       }
@@ -760,10 +777,14 @@ async function main() {
         id: 'T6',
         name: 'Attendance Realtime & Role Access Control',
         scenario: 'Browser A (Staff /staff/attendance) đăng ký thiết bị và chấm công vào (GPS tại chi nhánh); Browser B (Manager /manager/attendance) quan sát không reload; kiểm tra Staff bị chặn route quản lý & bảng nhạy cảm.',
-        expected: 'Chấm công ghi nhận hợp lệ, Manager tự thấy cập nhật không reload, Staff bị chặn route nhạy cảm & dữ liệu nhạy cảm.',
-        actual: `UI punchPerformed=${punchPerformed}, DB punches=${punchCount}. Manager auto-update không reload=${mgrAutoUpdated} sau ${attLatencyMs}ms (WS attendance_punches/devices/alerts events=${wsAttEventsB.length} — do bảng chấm công chưa trong publication supabase_realtime trên DB live). Role guard: chặn /manager/attendance=${blockedMgrRoute}, chặn /admin/payroll=${blockedAdminRoute}, RLS chặn employee_sensitive_profiles & audit_log=${rlsBlockedSensitive}.`,
+        expected: 'Chấm công hợp lệ, Manager tự cập nhật polling ≤45s + 10s dung sai, Staff bị chặn route và dữ liệu nhạy cảm.',
+        actual: `UI punchPerformed=${punchPerformed}, DB punches=${punchCount}. Manager auto-update không reload=${mgrAutoUpdated} sau ${attLatencyMs}ms (WS attendance_punches/devices/alerts events=${wsAttEventsB.length}). Role guard: chặn /manager/attendance=${blockedMgrRoute}, chặn /admin/payroll=${blockedAdminRoute}, RLS chặn employee_sensitive_profiles & audit_log=${rlsBlockedSensitive}.`,
         status: punchCount >= 1 && mgrAutoUpdated && blockedMgrRoute && blockedAdminRoute && rlsBlockedSensitive ? 'PASS' : 'FAIL',
         latencyMs: attLatencyMs,
+        eventAt: new Date(tPunch).toISOString(),
+        wsEventAt: wsAttEventsB[0] ? new Date(wsAttEventsB[0].ts).toISOString() : null,
+        uiUpdatedAt: mgrAutoUpdated ? new Date(tPunch + attLatencyMs).toISOString() : null,
+        wsEventCount: wsAttEventsB.length,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -821,6 +842,8 @@ async function main() {
         actual: `Offline badge=${offRes.status} (${offRes.ms}ms). Reconnect badge=${reconRes.status} (${reconRes.ms}ms). Resync đơn Bàn 5 không reload=${resyncOk} (${resyncMs}ms).`,
         status: offRes.matched && reconRes.matched && resyncOk ? 'PASS' : 'FAIL',
         latencyMs: resyncMs,
+        eventAt: new Date(tOnline).toISOString(),
+        uiUpdatedAt: resyncOk ? new Date(tOnline + resyncMs).toISOString() : null,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -908,6 +931,25 @@ async function main() {
       });
     }
 
+    // Menu is intentionally not streamed after OPT-P2.
+    await pageA.goto('http://localhost:5173/staff/order', { waitUntil: 'networkidle' });
+    const renamed = `${menuItem.name}_poll`;
+    const menuStart = Date.now();
+    const menuUpdate = await adminDb.from('menu_items').update({ name: renamed }).eq('id', menuItem.id);
+    if (menuUpdate.error) throw menuUpdate.error;
+    let menuSynced = false;
+    try { await pageA.getByRole('button', { name: new RegExp(renamed) }).waitFor({ timeout: POLLING_DEADLINE_MS }); menuSynced = true; } catch { /* report failure */ }
+    report.tests.push({ id: 'MENU-POLL', name: 'Menu changes via bounded polling', status: menuSynced ? 'PASS' : 'FAIL', latencyMs: Date.now() - menuStart });
+
+    const staffToken = (await staffApi.auth.getSession()).data.session.access_token;
+    const revokedAt = Date.now();
+    const lockResult = await adminDb.from('profiles').update({ is_active: false }).eq('id', fx.users.staff.id);
+    if (lockResult.error) throw lockResult.error;
+    const denied = await fetch('http://127.0.0.1:3001/payroll/payslips/me', { headers: { authorization: `Bearer ${staffToken}` } });
+    let loggedOut = false;
+    try { await pageA.waitForURL('**/login', { timeout: POLLING_DEADLINE_MS }); loggedOut = true; } catch { /* report failure */ }
+    report.tests.push({ id: 'RT-SEC-06', name: 'Profile revocation polling and immediate API denial', status: loggedOut && [401,403].includes(denied.status) ? 'PASS' : 'FAIL', latencyMs: Date.now() - revokedAt, apiStatus: denied.status });
+
     await ctxA.close();
     await ctxB.close();
   } finally {
@@ -932,7 +974,7 @@ async function main() {
       console.log(`[${t.status}] ${t.id} ${t.name} (latency=${t.latencyMs ?? 'N/A'}ms)`);
     }
   }
-  process.exit(0);
+  process.exit(report.cleanupError || report.tests.some(t => t.status !== 'PASS') ? 1 : 0);
 }
 
 main().catch((err) => {

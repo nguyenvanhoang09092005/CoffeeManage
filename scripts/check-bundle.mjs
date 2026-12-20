@@ -13,11 +13,10 @@ const MANIFEST_PATH = join(DIST_DIR, '.vite', 'manifest.json');
 // - Any individual route (initial JS + CSS + AuthenticatedShell + route lazy chunks + lazy child widgets) <= 250 KB gzip
 //   (enforces .agent/skills/dashboard-charts/SKILL.md §8 for Reports and protects all other routes)
 // Secondary whole-app guardrail:
-// - Sum of all built JS/CSS assets across all lazy routes + PWA precache <= 300 KB gzip
-//   (current build: ~271.2 KB gzip; keeps ~10.6% headroom without loosening per-route <= 250 KB)
+// - Whole-app budget approved for OPT-P3: 330 KB gzip; initial/route budgets stay strict.
 export const MAX_INITIAL_JS_GZIP_BYTES = 200 * 1024;
 export const MAX_ROUTE_GZIP_BYTES = 250 * 1024;
-export const MAX_TOTAL_GZIP_BYTES = 300 * 1024;
+export const MAX_TOTAL_GZIP_BYTES = 330 * 1024;
 
 const FORBIDDEN_PATTERNS = [
   /service_role/i,

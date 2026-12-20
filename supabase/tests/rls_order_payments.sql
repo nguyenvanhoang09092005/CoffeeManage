@@ -214,10 +214,12 @@ do $$ begin
     raise notice 'PASS P3-4: chặn client INSERT trực tiếp vào payments';
   end;
   begin
-    perform public.record_payment(
+    perform public.pay_and_complete_order(
       (select id from public.orders where client_key = '77777777-7777-7777-7777-777777777701'),
       'cash',
-      50000
+      50000,
+      null,
+      (select id from public.cash_shifts where branch_id = '11111111-1111-1111-1111-111111111111' and status = 'open')
     );
     raise notice 'FAIL P3-4: chấp nhận tiền khách đưa nhỏ hơn tổng đơn';
   exception when raise_exception then
@@ -225,19 +227,28 @@ do $$ begin
   end;
 end $$;
 
--- Ghi nhận thanh toán tiền mặt 100,000đ cho đơn 58,000đ -> tiền thừa 42,000đ, tự gắn ca két đang mở
+-- Ghi nhận thanh toán nguyên tử tiền mặt 100,000đ cho đơn 58,000đ -> tiền thừa 42,000đ, tự gắn ca két đang mở
 select case when p.amount_vnd = 58000 and p.cash_tendered_vnd = 100000 and p.change_vnd = 42000 and p.cash_shift_id is not null
-  then 'PASS' else 'FAIL' end || ' P3-4: record_payment tiền mặt tính đúng tiền thừa và gắn cash_shift'
-from public.record_payment(
-  (select id from public.orders where client_key = '77777777-7777-7777-7777-777777777701'),
-  'cash',
-  100000
+  then 'PASS' else 'FAIL' end || ' P3-4: thanh toán nguyên tử tiền mặt tính đúng tiền thừa và gắn cash_shift'
+from (
+  select
+    (r->'payment'->>'amount_vnd')::int as amount_vnd,
+    (r->'payment'->>'cash_tendered_vnd')::int as cash_tendered_vnd,
+    (r->'payment'->>'change_vnd')::int as change_vnd,
+    (r->'payment'->>'cash_shift_id')::uuid as cash_shift_id
+  from public.pay_and_complete_order(
+    (select id from public.orders where client_key = '77777777-7777-7777-7777-777777777701'),
+    'cash',
+    100000,
+    null,
+    (select id from public.cash_shifts where branch_id = '11111111-1111-1111-1111-111111111111' and status = 'open')
+  ) r
 ) p;
 
 -- Chặn ghi trùng payment lần 2 cho cùng đơn
 do $$ begin
   begin
-    perform public.record_payment(
+    perform public.pay_and_complete_order(
       (select id from public.orders where client_key = '77777777-7777-7777-7777-777777777701'),
       'vietqr',
       null,
@@ -249,10 +260,9 @@ do $$ begin
   end;
 end $$;
 
--- Sau khi có payment hợp lệ, staff thu ngân chuyển đơn sang paid thành công
-select case when (
-  public.advance_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777701'), 'paid')
-).status = 'paid' then 'PASS' else 'FAIL' end || ' P3-4: advance_order(paid) thành công sau khi có payment hợp lệ';
+-- Sau thanh toán nguyên tử, đơn đã chuyển sang paid
+select case when status = 'paid' then 'PASS' else 'FAIL' end || ' P3-4: thanh toán nguyên tử chuyển đơn sang paid'
+from public.orders where client_key = '77777777-7777-7777-7777-777777777701';
 
 -- ===== 5. invoices: chỉ phát hành sau khi paid, bất biến số HĐ/mã tra cứu =====
 do $$ begin
@@ -405,13 +415,15 @@ do $$ begin
 end $$;
 
 -- Thanh toán đơn 2 bằng VietQR -> paid -> manager hoàn tiền (paid -> void + lý do)
-select case when
-  (public.advance_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'preparing')).status = 'preparing'
-  and (public.advance_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'ready')).status = 'ready'
-  and (public.advance_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'served')).status = 'served'
-  and (public.record_payment((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'vietqr', null, 'FT2612180001')).method = 'vietqr'
-  and (public.advance_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'paid')).status = 'paid'
-then 'PASS' else 'FAIL' end || ' P3-7: thanh toán VietQR chuyển đơn sang paid';
+select public.advance_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'preparing');
+select public.advance_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'ready');
+select public.advance_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'served');
+select public.pay_and_complete_order((select id from public.orders where client_key = '77777777-7777-7777-7777-777777777702'), 'vietqr', null, 'FT2612180001');
+select case when o.status = 'paid' and p.method = 'vietqr'
+  then 'PASS' else 'FAIL' end || ' P3-7: thanh toán VietQR nguyên tử chuyển đơn sang paid'
+from public.orders o
+join public.payments p on p.order_id = o.id
+where o.client_key = '77777777-7777-7777-7777-777777777702';
 
 select case when o.status = 'void' and o.void_reason = 'Khách phản hồi sai món' and o.voided_by = '00000000-0000-0000-0000-0000000000b1'
   then 'PASS' else 'FAIL' end || ' P3-7: manager hoàn tiền (paid -> void) có lý do thành công'

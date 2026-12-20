@@ -14,7 +14,7 @@ export type AttendanceDayDbStatus = 'open' | 'complete' | 'incomplete' | 'adjust
 
 export const SELFIE_CONSENT_PURPOSE = 'attendance_selfie';
 export const SELFIE_CONSENT_VERSION = 'v1';
-export const MAX_SELFIE_BYTES = 2 * 1024 * 1024;
+export const MAX_SELFIE_BYTES = 20 * 1024 * 1024;
 export const ALLOWED_SELFIE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export const RegisterDeviceSchema = z.object({

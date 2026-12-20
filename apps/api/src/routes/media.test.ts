@@ -101,7 +101,7 @@ describe('POST /media/cloudinary-signature', () => {
     expect(body.apiKey).toBe('test-cloudinary-key');
     expect(body.folder).toBe(`cafe-erp/menu/${BRANCH_1}`);
     expect(body.allowedFormats).toEqual(['jpg', 'jpeg', 'png', 'webp']);
-    expect(body.maxFileSize).toBe(2_097_152);
+    expect(body.maxFileSize).toBe(20_971_520);
     expect(body.uploadUrl).toBe('https://api.cloudinary.com/v1_1/demo-cafe-cloud/image/upload');
     expect(typeof body.timestamp).toBe('number');
 
@@ -179,7 +179,7 @@ describe('POST /media/cloudinary-signature', () => {
       method: 'POST',
       url: '/media/cloudinary-signature',
       headers: { authorization: 'Bearer manager-token' },
-      payload: { file_size: 3_000_000, format: 'jpg' },
+      payload: { file_size: 21_000_000, format: 'jpg' },
     });
     expect(tooBig.statusCode).toBe(400);
 

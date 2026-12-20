@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Outlet } from 'react-router';
 import { useAuth } from '../auth/auth-context';
 import { RealtimeProvider } from '../realtime/RealtimeProvider';
+import { BackgroundSyncIndicator } from '../components/BackgroundSyncIndicator';
 import type { RealtimeClientLike } from '../realtime/realtime-types';
 import { AppShell, type AppShellProps } from './AppShell';
 
@@ -38,7 +39,10 @@ export default function AuthenticatedShell({
   return (
     <QueryClientProvider client={queryClient}>
       <RealtimeProvider supabaseClient={supabaseClient}>
-        <AppShell appEnv={appEnv} />
+        <>
+          <BackgroundSyncIndicator />
+          <AppShell appEnv={appEnv} />
+        </>
       </RealtimeProvider>
     </QueryClientProvider>
   );

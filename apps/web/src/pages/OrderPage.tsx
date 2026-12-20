@@ -465,6 +465,7 @@ export default function OrderPage() {
                           width={48}
                           height={48}
                           loading="lazy"
+                          decoding="async"
                           className="h-12 w-12 rounded-lg object-cover"
                         />
                       ) : null}
