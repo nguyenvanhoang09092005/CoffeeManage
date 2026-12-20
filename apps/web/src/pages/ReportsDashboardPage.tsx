@@ -398,14 +398,34 @@ export default function ReportsDashboardPage() {
   syncTodayClockRef.current = syncTodayClock;
 
   const realtimeManager = useRealtimeManager();
+  const rtRefreshInFlightRef = useRef(false);
 
   // Realtime-driven dashboard refresh: replaces blind 60s polling when RealtimeManager is active.
   useRealtimeTables('admin', ['report_refresh_log'], () => void loadSummaryRef.current(true));
   useRealtimeTables(
     'ops',
-    preset === 'today' ? ['stock_shortages', 'payments', 'cash_shifts'] : ['stock_shortages'],
-    () => void loadSummaryRef.current(true),
+    ['stock_shortages'],
+    () => {
+      void loadInventoryAlerts(true);
+      void loadSummaryRef.current(true);
+    },
     Boolean(state.profile?.branchId),
+  );
+  useRealtimeTables(
+    'ops',
+    ['payments', 'cash_shifts'],
+    () => {
+      if (rtRefreshInFlightRef.current) return;
+      rtRefreshInFlightRef.current = true;
+      void reportsClient
+        .refreshReports()
+        .catch(() => undefined)
+        .finally(() => {
+          rtRefreshInFlightRef.current = false;
+          void loadSummaryRef.current(true);
+        });
+    },
+    Boolean(state.profile?.branchId) && preset === 'today',
   );
 
   // Sync date rollover on visibility return; only fall back to 60s interval when Realtime is unavailable

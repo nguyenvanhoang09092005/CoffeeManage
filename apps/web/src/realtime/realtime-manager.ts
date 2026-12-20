@@ -14,13 +14,16 @@ import type {
   RealtimeEventEnvelope,
   RealtimeEventType,
   RealtimeRoleContext,
+  RealtimeSystemPayload,
   StatusChangeListener,
 } from './realtime-types';
 
 type TabBusMessage =
   | { t: 'E'; ev: RealtimeEventEnvelope[] }
   | { t: 'S'; st: RealtimeConnectionStatus }
-  | { t: 'A' | 'R'; d: RealtimeDomain }
+  | { t: 'A' | 'R'; d: RealtimeDomain; id: string }
+  | { t: 'H'; id: string; domains: RealtimeDomain[] }
+  | { t: 'D'; id: string }
   | { t: 'X' };
 
 interface ManagedChannel {
@@ -30,6 +33,7 @@ interface ManagedChannel {
   consumers: Set<string>;
   status: 'idle' | 'connecting' | 'subscribed' | 'reconnecting' | 'paused' | 'disconnected';
   hadSubscribed: boolean;
+  needsResync: boolean;
   retryAttempt: number;
   retryTimer: ReturnType<typeof setTimeout> | null;
   graceTimer: ReturnType<typeof setTimeout> | null;
@@ -47,6 +51,19 @@ export interface RealtimeManagerOptions {
   enableMultiTab?: boolean;
 }
 
+function generateTabId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function parseFailingTableFromSystemMessage(message?: string): string | null {
+  if (!message) return null;
+  const match = /\btable:\s*([a-zA-Z0-9_]+)/i.exec(message);
+  return match?.[1] ?? null;
+}
+
 export class RealtimeManager {
   private readonly channels = new Map<RealtimeDomain, ManagedChannel>();
   private readonly domainListeners = new Map<RealtimeDomain, Set<DomainEventListener>>();
@@ -54,6 +71,8 @@ export class RealtimeManager {
   private readonly pendingEvents = new Map<string, RealtimeEventEnvelope>();
   private readonly flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly localMutations = new Map<string, number>();
+  private readonly unavailableTables = new Set<string>();
+  private readonly tabId = generateTabId();
 
   private bus: BroadcastChannel | null = null;
   private leader = true;
@@ -76,6 +95,7 @@ export class RealtimeManager {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', this.onOnline);
       window.addEventListener('offline', this.onOffline);
+      window.addEventListener('pagehide', this.onPageHide);
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisibility);
@@ -100,12 +120,14 @@ export class RealtimeManager {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     if (locks && typeof locks.request === 'function') {
       this.leader = false;
+      this.postBus({ t: 'H', id: this.tabId, domains: this.getActiveDomains() });
       void locks
         .request(`cm-rt-l:${uid}`, () => {
           if (this.disposed) return;
           this.leader = true;
           this.remoteStatus = null;
-          this.resumeChannels(false);
+          this.resumeChannels(true);
+          this.recomputeStatus();
           return new Promise<void>((r) => {
             this.releaseLock = r;
           });
@@ -113,10 +135,20 @@ export class RealtimeManager {
         .catch(() => {
           if (!this.disposed && !this.leader) {
             this.leader = true;
-            this.resumeChannels(false);
+            this.remoteStatus = null;
+            this.resumeChannels(true);
+            this.recomputeStatus();
           }
         });
     }
+  }
+
+  private getActiveDomains(): RealtimeDomain[] {
+    const active: RealtimeDomain[] = [];
+    for (const [domain, entry] of this.channels.entries()) {
+      if (entry.consumers.size > 0) active.push(domain);
+    }
+    return active;
   }
 
   private postBus(msg: TabBusMessage): void {
@@ -180,6 +212,7 @@ export class RealtimeManager {
         consumers: new Set(),
         status: 'idle',
         hadSubscribed: false,
+        needsResync: false,
         retryAttempt: 0,
         retryTimer: null,
         graceTimer: null,
@@ -195,7 +228,7 @@ export class RealtimeManager {
 
     if (wasEmpty) {
       if (this.leader) this.openChannel(entry);
-      else this.postBus({ t: 'A', d: domain });
+      else this.postBus({ t: 'A', d: domain, id: this.tabId });
     }
 
     return () => {
@@ -211,7 +244,7 @@ export class RealtimeManager {
     if (entry.consumers.size > 0) return;
 
     if (!this.leader) {
-      this.postBus({ t: 'R', d: domain });
+      this.postBus({ t: 'R', d: domain, id: this.tabId });
       return;
     }
 
@@ -225,15 +258,20 @@ export class RealtimeManager {
 
   disconnectAll(): void {
     if (this.disposed) return;
+    if (!this.leader) {
+      this.postBus({ t: 'D', id: this.tabId });
+    }
     this.disposed = true;
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
+      window.removeEventListener('pagehide', this.onPageHide);
     }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibility);
     }
     clearTimeout(this.bgPauseTimer ?? undefined);
+    this.bgPauseTimer = null;
     this.flushTimers.forEach((t) => clearTimeout(t));
     this.flushTimers.clear();
     this.pendingEvents.clear();
@@ -252,6 +290,19 @@ export class RealtimeManager {
     this.statusListeners.clear();
   }
 
+  /**
+   * Detaches the channel reference BEFORE calling removeChannel().
+   * Supabase Realtime's removeChannel() synchronously invokes subscribe('CLOSED');
+   * nulling entry.channel first prevents infinite synchronous recursion.
+   */
+  private detachChannel(entry: ManagedChannel): void {
+    const ch = entry.channel;
+    entry.channel = null;
+    if (ch) {
+      void this.opts.client.removeChannel(ch);
+    }
+  }
+
   private openChannel(entry: ManagedChannel): void {
     if (this.disposed || !this.leader || entry.channel) return;
     if (this.offline) {
@@ -260,18 +311,29 @@ export class RealtimeManager {
       return;
     }
 
-    const specs = resolveDomainTables(entry.domain, this.opts.context);
-    if (specs.length === 0) return;
+    clearTimeout(entry.retryTimer ?? undefined);
+    entry.retryTimer = null;
+
+    const allSpecs = resolveDomainTables(entry.domain, this.opts.context);
+    const specs = allSpecs.filter((s) => !this.unavailableTables.has(s.table));
+    if (specs.length === 0) {
+      entry.status = 'disconnected';
+      this.recomputeStatus();
+      return;
+    }
 
     entry.status = entry.hadSubscribed ? 'reconnecting' : 'connecting';
     this.recomputeStatus();
 
     const ch = this.opts.client.channel(entry.key);
+    let callbackDetached = false;
+
     for (const s of specs) {
       ch.on(
         'postgres_changes',
         { event: s.event, schema: 'public', table: s.table, ...(s.filter ? { filter: s.filter } : {}) },
         (p) => {
+          if (this.disposed || callbackDetached || entry.channel !== ch) return;
           const raw = p.new ?? p.old;
           this.enqueue({
             domain: entry.domain,
@@ -285,16 +347,39 @@ export class RealtimeManager {
       );
     }
 
+    ch.on('system', {}, (payload: RealtimeSystemPayload) => {
+      if (this.disposed || callbackDetached || entry.channel !== ch) return;
+      if (payload?.status !== 'error') return;
+
+      callbackDetached = true;
+      const failingTable = parseFailingTableFromSystemMessage(payload.message);
+      this.detachChannel(entry);
+
+      if (failingTable && specs.some((s) => s.table === failingTable)) {
+        // Isolate misconfigured table so valid tables on the channel keep working
+        this.unavailableTables.add(failingTable);
+        const remaining = specs.filter((s) => !this.unavailableTables.has(s.table));
+        if (remaining.length > 0 && entry.consumers.size > 0 && !this.offline) {
+          this.openChannel(entry);
+          return;
+        }
+      }
+
+      entry.status = 'disconnected';
+      this.scheduleReconnect(entry);
+    });
+
     entry.channel = ch;
     ch.subscribe((st: ChannelSubscribeStatus) => {
-      if (this.disposed || entry.channel !== ch) return;
+      if (this.disposed || callbackDetached || entry.channel !== ch) return;
       if (st === 'SUBSCRIBED') {
-        const wasReconnect = entry.hadSubscribed;
+        const shouldResync = entry.hadSubscribed || entry.needsResync;
         entry.hadSubscribed = true;
+        entry.needsResync = false;
         entry.retryAttempt = 0;
         entry.status = 'subscribed';
         this.recomputeStatus();
-        if (wasReconnect) {
+        if (shouldResync) {
           this.dispatch(
             specs.map((s) => ({
               domain: entry.domain,
@@ -309,8 +394,8 @@ export class RealtimeManager {
         return;
       }
       if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') {
-        void this.opts.client.removeChannel(ch);
-        entry.channel = null;
+        callbackDetached = true;
+        this.detachChannel(entry);
         this.scheduleReconnect(entry);
       }
     });
@@ -338,10 +423,7 @@ export class RealtimeManager {
     clearTimeout(entry.retryTimer ?? undefined);
     clearTimeout(entry.graceTimer ?? undefined);
     entry.retryTimer = entry.graceTimer = null;
-    if (entry.channel) {
-      void this.opts.client.removeChannel(entry.channel);
-      entry.channel = null;
-    }
+    this.detachChannel(entry);
     entry.status = 'idle';
     if (del) this.channels.delete(entry.domain);
     this.recomputeStatus();
@@ -397,13 +479,32 @@ export class RealtimeManager {
   }
 
   private onBusMessage(msg: TabBusMessage): void {
-    if (msg.t === 'X') this.opts.onForceSignOut?.();
-    else if (msg.t === 'E' && !this.leader) this.dispatch(msg.ev, false);
-    else if (msg.t === 'S' && !this.leader) {
+    if (msg.t === 'X') {
+      this.opts.onForceSignOut?.();
+    } else if (msg.t === 'E' && !this.leader) {
+      this.dispatch(msg.ev, false);
+    } else if (msg.t === 'S' && !this.leader) {
       this.remoteStatus = msg.st;
       this.setStatus(msg.st);
-    } else if (msg.t === 'A' && this.leader) this.acquire(msg.d, `r:${msg.d}`);
-    else if (msg.t === 'R' && this.leader) this.release(msg.d, `r:${msg.d}`);
+    } else if (msg.t === 'A' && this.leader) {
+      this.acquire(msg.d, `r:${msg.id}:${msg.d}`);
+    } else if (msg.t === 'R' && this.leader) {
+      this.release(msg.d, `r:${msg.id}:${msg.d}`);
+    } else if (msg.t === 'H' && this.leader) {
+      for (const d of msg.domains) {
+        this.acquire(d, `r:${msg.id}:${d}`);
+      }
+      this.postBus({ t: 'S', st: this.status });
+    } else if (msg.t === 'D' && this.leader) {
+      const prefix = `r:${msg.id}:`;
+      for (const entry of this.channels.values()) {
+        for (const cid of [...entry.consumers]) {
+          if (cid.startsWith(prefix)) {
+            this.release(entry.domain, cid);
+          }
+        }
+      }
+    }
   }
 
   private recomputeStatus(): void {
@@ -415,16 +516,28 @@ export class RealtimeManager {
       this.setStatus('disconnected');
       return;
     }
-    let sub = false;
-    let conn = false;
-    let reconn = false;
+    let activeCount = 0;
+    let subscribedCount = 0;
+    let connectingCount = 0;
+    let reconnectingCount = 0;
     for (const e of this.channels.values()) {
       if (e.consumers.size === 0) continue;
-      if (e.status === 'subscribed') sub = true;
-      else if (e.status === 'reconnecting') reconn = true;
-      else if (e.status === 'connecting') conn = true;
+      activeCount += 1;
+      if (e.status === 'subscribed') subscribedCount += 1;
+      else if (e.status === 'reconnecting') reconnectingCount += 1;
+      else if (e.status === 'connecting') connectingCount += 1;
     }
-    this.setStatus(reconn ? 'reconnecting' : conn && !sub ? 'connecting' : sub ? 'connected' : 'disconnected');
+    if (activeCount === 0) {
+      this.setStatus('disconnected');
+    } else if (reconnectingCount > 0) {
+      this.setStatus('reconnecting');
+    } else if (connectingCount > 0) {
+      this.setStatus('connecting');
+    } else if (subscribedCount === activeCount) {
+      this.setStatus('connected');
+    } else {
+      this.setStatus('disconnected');
+    }
   }
 
   private setStatus(next: RealtimeConnectionStatus): void {
@@ -441,17 +554,34 @@ export class RealtimeManager {
     }
   }
 
+  private readonly onPageHide = (): void => {
+    if (!this.disposed && !this.leader) {
+      this.postBus({ t: 'D', id: this.tabId });
+    }
+  };
+
   private readonly onOnline = (): void => {
+    if (!this.offline) return;
     this.offline = false;
-    this.resumeChannels(true);
+    if (this.leader) {
+      this.resumeChannels(true);
+    }
     this.recomputeStatus();
   };
 
   private readonly onOffline = (): void => {
+    if (this.offline) return;
     this.offline = true;
+    clearTimeout(this.bgPauseTimer ?? undefined);
+    this.bgPauseTimer = null;
     this.channels.forEach((e) => {
       clearTimeout(e.retryTimer ?? undefined);
       e.retryTimer = null;
+      if (e.consumers.size > 0 && (e.hadSubscribed || e.channel)) {
+        e.needsResync = true;
+      }
+      this.detachChannel(e);
+      e.status = 'disconnected';
     });
     this.recomputeStatus();
   };
@@ -466,14 +596,14 @@ export class RealtimeManager {
         if (!document.hidden || this.disposed) return;
         this.channels.forEach((e) => {
           if (e.domain !== 'self' && e.channel) {
-            void this.opts.client.removeChannel(e.channel);
-            e.channel = null;
+            e.needsResync = true;
+            this.detachChannel(e);
             e.status = 'paused';
           }
         });
         this.recomputeStatus();
       }, this.bgPauseMs);
-    } else {
+    } else if (!this.offline) {
       this.resumeChannels(true);
     }
   };

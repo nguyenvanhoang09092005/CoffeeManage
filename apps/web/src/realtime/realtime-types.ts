@@ -37,6 +37,12 @@ export type ChannelSubscribeStatus =
   | 'CLOSED'
   | 'CHANNEL_ERROR';
 
+export interface RealtimeSystemPayload {
+  status?: string;
+  extension?: string;
+  message?: string;
+}
+
 export interface RealtimeChannelLike {
   on(
     type: 'postgres_changes',
@@ -51,6 +57,11 @@ export interface RealtimeChannelLike {
       new?: Record<string, unknown>;
       old?: Record<string, unknown>;
     }) => void,
+  ): RealtimeChannelLike;
+  on(
+    type: 'system',
+    filter: Record<string, never>,
+    callback: (payload: RealtimeSystemPayload) => void,
   ): RealtimeChannelLike;
   subscribe(callback?: (status: ChannelSubscribeStatus, err?: Error) => void): RealtimeChannelLike;
 }

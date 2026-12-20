@@ -1,9 +1,9 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **ADMIN-COMPLETE (bản gộp G0–G7) hoàn tất** (`0015` + `0016` đã áp dụng lên Supabase thật + RLS tests PASS, **324/324** unit test + `check:bundle` 188.3 KB + `check:secrets` + `audit:prod` 0 lỗ hổng, `test:live` **20 PASS / 0 FAIL / 0 SKIP**, `e2e_` = 0, tag `admin-done`)
+- Phase hiện tại: **REALTIME-FIX hoàn tất** (`0017_realtime_sync.sql` đã áp dụng lên Supabase dev — 21/21 bảng trong `supabase_realtime`, 49/49 RLS; sửa 3 lỗi gốc Realtime multiplexing/system error, offline→online resync, multi-tab call stack recursion; `test:realtime` 2-browser Playwright **7/7 PASS**, 0 console errors, `phx_join=3/phx_leave=3`, `e2e_*=0`)
 - **Task kế tiếp (đúng 1 việc):** Điền SMTP (`SMTP_*`), `DEFAULT_NEW_USER_PASSWORD`, `WEB_BASE_URL`, bật Docker chạy `npm run test:db`/`check:rls`, rồi triển khai G6.2/G6.4/G6.5/G6.6 hoặc Go-Live VPS thật (P9/P10)
-- Cập nhật lần cuối: 2026-12-19
+- Cập nhật lần cuối: 2026-12-20
 - Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
 
 ## Checklist phase

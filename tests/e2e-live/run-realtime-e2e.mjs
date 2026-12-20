@@ -153,29 +153,34 @@ function attachTelemetry(page, label) {
     telemetry.wsSockets += 1;
     ws.on('framesent', (frame) => {
       try {
-        const msg = JSON.parse(String(frame.payload));
-        if (msg.event === 'phx_join') telemetry.wsJoins.push({ topic: msg.topic, ts: Date.now() });
-        if (msg.event === 'phx_leave') telemetry.wsLeaves.push({ topic: msg.topic, ts: Date.now() });
+        const parsed = JSON.parse(String(frame.payload));
+        const topic = Array.isArray(parsed) ? parsed[2] : parsed.topic;
+        const event = Array.isArray(parsed) ? parsed[3] : parsed.event;
+        if (event === 'phx_join') telemetry.wsJoins.push({ topic, ts: Date.now() });
+        if (event === 'phx_leave') telemetry.wsLeaves.push({ topic, ts: Date.now() });
       } catch {
         // non-json frame
       }
     });
     ws.on('framereceived', (frame) => {
       try {
-        const msg = JSON.parse(String(frame.payload));
-        if (msg.event === 'phx_reply' || msg.event === 'system') {
+        const parsed = JSON.parse(String(frame.payload));
+        const topic = Array.isArray(parsed) ? parsed[2] : parsed.topic;
+        const event = Array.isArray(parsed) ? parsed[3] : parsed.event;
+        const payload = Array.isArray(parsed) ? parsed[4] : parsed.payload;
+        if (event === 'phx_reply' || event === 'system') {
           telemetry.wsReplies.push({
-            event: msg.event,
-            topic: msg.topic,
-            status: msg.payload?.status,
-            message: msg.payload?.message || msg.payload?.response?.reason || null,
-            postgresChanges: msg.payload?.response?.postgres_changes || null,
+            event,
+            topic,
+            status: payload?.status,
+            message: payload?.message || payload?.response?.reason || null,
+            postgresChanges: payload?.response?.postgres_changes || null,
           });
         }
-        if (msg.event === 'postgres_changes') {
-          const data = msg.payload?.data || {};
+        if (event === 'postgres_changes') {
+          const data = payload?.data || {};
           telemetry.wsPostgresChanges.push({
-            topic: msg.topic,
+            topic,
             table: data.table,
             type: data.type,
             id: data.record?.id || data.old_record?.id || null,
@@ -432,6 +437,10 @@ async function main() {
           : `Đơn KHÔNG xuất hiện trên KDS sau ${latencyMs}ms (WS events: ${ordersWsEvents.length}; WS replies rt:ops: ${JSON.stringify(opsRepliesB.slice(-3))}).`,
         status: kdsAppeared ? 'PASS' : 'FAIL',
         latencyMs,
+        eventAt: new Date(tStart).toISOString(),
+        wsEventAt: ordersWsEvents[0] ? new Date(ordersWsEvents[0].ts).toISOString() : null,
+        uiUpdatedAt: kdsAppeared ? new Date(tStart + latencyMs).toISOString() : null,
+        wsEventCount: ordersWsEvents.length,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -493,6 +502,10 @@ async function main() {
           : `POS Thu ngân KHÔNG nhận được đơn Bàn 2 sau ${latencyMs}ms.`,
         status: cashierAppeared && noDuplicateRow && uniqueTransitions <= 4 ? 'PASS' : 'FAIL',
         latencyMs,
+        eventAt: new Date(tServe).toISOString(),
+        wsEventAt: wsOrderEventsA.length ? new Date(wsOrderEventsA[wsOrderEventsA.length - 1].ts).toISOString() : null,
+        uiUpdatedAt: cashierAppeared ? new Date(tServe + latencyMs).toISOString() : null,
+        wsEventCount: uniqueTransitions,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -588,6 +601,10 @@ async function main() {
         actual: `DB Payment=${paymentOk ? 'OK (1 giao dịch, 45.000đ)' : 'FAIL'}. Idempotency: ${idempotencyOk ? 'PASS' : 'FAIL'} (${idempotencyDetail}). Dashboard realtime auto-update không reload: ${dashboardAutoUpdated ? `YES (${dashLatencyMs}ms)` : `NO sau ${dashLatencyMs}ms (WS events payments/report_refresh_log: ${wsPayEventsB.length} — do migration 0017 chưa áp dụng lên Supabase live nên bảng payments & report_refresh_log chưa nằm trong publication supabase_realtime và MV chưa tự refresh)`}.`,
         status: paymentOk && idempotencyOk && dashboardAutoUpdated ? 'PASS' : 'FAIL',
         latencyMs: dashLatencyMs,
+        eventAt: new Date(tPay).toISOString(),
+        wsEventAt: wsPayEventsB[0] ? new Date(wsPayEventsB[0].ts).toISOString() : null,
+        uiUpdatedAt: dashboardAutoUpdated ? new Date(tPay + dashLatencyMs).toISOString() : null,
+        wsEventCount: wsPayEventsB.length,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -674,9 +691,13 @@ async function main() {
         name: 'Inventory Receive/Waste, Two-Session Sync & Low-Stock Alert',
         scenario: 'Mở kho trên Browser A (/staff/inventory) & Browser B (/manager/inventory). Nhập 1500ml và xuất hao hụt 800ml (còn 700ml < mức tối thiểu 1000ml).',
         expected: 'Tồn kho cập nhật tự động trên cả 2 phiên không reload, hiển thị cảnh báo thiếu hàng.',
-        actual: `DB stock_levels=${lvl?.qty_base}ml (đúng 700ml). Realtime auto-sync không reload: BrowserA=${invAutoSyncedA}, BrowserB=${invAutoSyncedB} (WS stock_levels/stock_shortages events=${wsStockEvents.length} — do bảng stock_levels/stock_shortages chưa có trong supabase_realtime publication trên DB live). Sau reload Browser B: cảnh báo thiếu hàng hiển thị=${lowStockAlertRendered}.`,
+        actual: `DB stock_levels=${lvl?.qty_base}ml (đúng 700ml). Realtime auto-sync không reload: BrowserA=${invAutoSyncedA}, BrowserB=${invAutoSyncedB} (WS stock_levels/stock_shortages events=${wsStockEvents.length}). Sau reload Browser B: cảnh báo thiếu hàng hiển thị=${lowStockAlertRendered}.`,
         status: Number(lvl?.qty_base) === 700 && invAutoSyncedA && invAutoSyncedB && lowStockAlertRendered ? 'PASS' : 'FAIL',
         latencyMs: invLatencyMs,
+        eventAt: new Date(tInv).toISOString(),
+        wsEventAt: wsStockEvents[0] ? new Date(wsStockEvents[0].ts).toISOString() : null,
+        uiUpdatedAt: invAutoSyncedA && invAutoSyncedB ? new Date(tInv + invLatencyMs).toISOString() : null,
+        wsEventCount: wsStockEvents.length,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -715,23 +736,21 @@ async function main() {
       // Check DB for punch
       const { data: punchesDb } = await adminDb
         .from('attendance_punches')
-        .select('id, user_id, kind, status')
+        .select('id, user_id, kind, server_at, work_date')
         .eq('user_id', fx.users.staff.id);
       const punchCount = (punchesDb || []).length;
 
       // Observe Browser B ManagerAttendancePage WITHOUT reload for 5s
+      const staffIdPrefix = fx.users.staff.id.slice(0, 8);
       let mgrAutoUpdated = false;
       let attLatencyMs = null;
       const attStart = Date.now();
       while (Date.now() - attStart < 5000) {
         const textB = await pageB.locator('main').innerText().catch(() => '');
-        if (textB.includes(fx.users.staff.fullName) || /Đang làm|Đã vào ca|1/i.test(textB)) {
-          // Verify specifically staff name or punch appeared
-          if (textB.includes(fx.users.staff.fullName)) {
-            mgrAutoUpdated = true;
-            attLatencyMs = Date.now() - tPunch;
-            break;
-          }
+        if (textB.includes(fx.users.staff.fullName) || textB.includes(staffIdPrefix)) {
+          mgrAutoUpdated = true;
+          attLatencyMs = Date.now() - tPunch;
+          break;
         }
         await pageB.waitForTimeout(400);
       }
@@ -761,9 +780,13 @@ async function main() {
         name: 'Attendance Realtime & Role Access Control',
         scenario: 'Browser A (Staff /staff/attendance) đăng ký thiết bị và chấm công vào (GPS tại chi nhánh); Browser B (Manager /manager/attendance) quan sát không reload; kiểm tra Staff bị chặn route quản lý & bảng nhạy cảm.',
         expected: 'Chấm công ghi nhận hợp lệ, Manager tự thấy cập nhật không reload, Staff bị chặn route nhạy cảm & dữ liệu nhạy cảm.',
-        actual: `UI punchPerformed=${punchPerformed}, DB punches=${punchCount}. Manager auto-update không reload=${mgrAutoUpdated} sau ${attLatencyMs}ms (WS attendance_punches/devices/alerts events=${wsAttEventsB.length} — do bảng chấm công chưa trong publication supabase_realtime trên DB live). Role guard: chặn /manager/attendance=${blockedMgrRoute}, chặn /admin/payroll=${blockedAdminRoute}, RLS chặn employee_sensitive_profiles & audit_log=${rlsBlockedSensitive}.`,
+        actual: `UI punchPerformed=${punchPerformed}, DB punches=${punchCount}. Manager auto-update không reload=${mgrAutoUpdated} sau ${attLatencyMs}ms (WS attendance_punches/devices/alerts events=${wsAttEventsB.length}). Role guard: chặn /manager/attendance=${blockedMgrRoute}, chặn /admin/payroll=${blockedAdminRoute}, RLS chặn employee_sensitive_profiles & audit_log=${rlsBlockedSensitive}.`,
         status: punchCount >= 1 && mgrAutoUpdated && blockedMgrRoute && blockedAdminRoute && rlsBlockedSensitive ? 'PASS' : 'FAIL',
         latencyMs: attLatencyMs,
+        eventAt: new Date(tPunch).toISOString(),
+        wsEventAt: wsAttEventsB[0] ? new Date(wsAttEventsB[0].ts).toISOString() : null,
+        uiUpdatedAt: mgrAutoUpdated ? new Date(tPunch + attLatencyMs).toISOString() : null,
+        wsEventCount: wsAttEventsB.length,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],
@@ -821,6 +844,8 @@ async function main() {
         actual: `Offline badge=${offRes.status} (${offRes.ms}ms). Reconnect badge=${reconRes.status} (${reconRes.ms}ms). Resync đơn Bàn 5 không reload=${resyncOk} (${resyncMs}ms).`,
         status: offRes.matched && reconRes.matched && resyncOk ? 'PASS' : 'FAIL',
         latencyMs: resyncMs,
+        eventAt: new Date(tOnline).toISOString(),
+        uiUpdatedAt: resyncOk ? new Date(tOnline + resyncMs).toISOString() : null,
         apiStatuses: [...new Set([...telA.apiStatuses, ...telB.apiStatuses])].slice(0, 10),
         consoleErrors: [...telA.consoleErrors, ...telB.consoleErrors, ...telA.pageErrors, ...telB.pageErrors],
         networkErrors: [...telA.networkErrors, ...telB.networkErrors],

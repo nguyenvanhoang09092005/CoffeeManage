@@ -1,17 +1,17 @@
-# Graph Report - CoffeeManage  (2026-12-19)
+# Graph Report - CoffeeManage  (2026-12-20)
 
 ## Corpus Check
-- 255 files · ~278,922 words
+- 256 files · ~286,092 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 9 file(s) not represented in the graph (top: .example 3, (none) 3, .toml 2)
 
 ## Summary
-- 2800 nodes · 6270 edges · 145 communities (122 shown, 23 thin omitted)
+- 2821 nodes · 6334 edges · 154 communities (128 shown, 26 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 94 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `bcba587b`
+- Built from commit: `a5691520`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -43,7 +43,7 @@
 - report-metrics.ts
 - api/src/config/env.ts
 - createSupabasePayrollService
-- vite.config.ts
+- security-headers.ts
 - Card
 - AdminUsersClient
 - registerPayrollRoutes
@@ -61,7 +61,7 @@
 - kong.yml
 - createAuthClientFor
 - createFallbackAttendanceClient
-- Button
+- Card
 - dependencies
 - ManagerSchedulePage.tsx
 - SchedulingClient
@@ -69,23 +69,23 @@
 - cashier-menu.test.tsx
 - offline-store.ts
 - rest
-- StatusBanner.tsx
+- create-first-admin.mjs
 - createAuthClientFor
 - makeAuthClient
 - StaffAttendancePage.tsx
 - environment
-- AdminPayrollPage
+- Alert
 - scheduling/types.ts
 - reports-dashboard-edge-cases.test.tsx
 - InventoryClient
 - scheduling-context.tsx
-- run-db-tests.mjs
+- Button
 - AuthVerifier
 - services/reports.ts
-- StaffPayslipsPage.tsx
+- AdminPayrollPage.tsx
 - report-export.ts
 - rules
-- realtime
+- environment
 - reports/types.ts
 - db
 - ref_node_path
@@ -99,20 +99,22 @@
 - routes/admin-users.ts
 - auth
 - InventoryPage.tsx
-- ref_node_child_process
+- order-kds-e2e.test.tsx
 - run-db-tests.mjs
 - caddy
 - supabase-inventory-client.ts
 - backup
 - ReportsDashboardPage.tsx
+- cloudinary-url.ts
 - RealtimeManager
 - interval
 - environment
 - test-backup-restore.mjs
-- storage
+- db
 - services/payroll.ts
 - environment
 - payroll-calculator.ts
+- check-bundle.mjs
 - kong
 - attendance-calc.ts
 - scripts
@@ -124,8 +126,8 @@
 - volumes
 - grafana
 - netdata
-- createAuthClientFromSupabase
-- ReportApiError
+- admin-users.test.ts
+- user-permission-matrix.ts
 - main.tsx
 - resources
 - healthcheck
@@ -144,22 +146,29 @@
 - order-load.js
 - entrypoint.sh
 - admin-settings.ts
-- vitest
+- auth/types.ts
+- AppShell.tsx
 - app-settings.ts
 - email-provider.ts
 - AuthContextValue
 - AdminUserDomainError
-- privacy/types.ts
+- createSupabasePrivacyClient
+- verifyAccess
+- vite.config.ts
+- createApiPayrollClient
+- PrivacyPage.tsx
+- live-env.mjs
 - routes/payroll.test.ts
-- package.json
+- PrivacyClient
+- PayrollClient
 - AuthClient
-- environment
-- devDependencies
+- resources
+- web/package.json
 - createFallbackOperationsClient
-- InventoryPage.test.tsx
-- eslint
+- volumes
+- device-id.ts
+- createFallbackPayrollClient
 - services/payroll.test.ts
-- engines
 
 ## God Nodes (most connected - your core abstractions)
 1. `Card()` - 66 edges
@@ -174,37 +183,33 @@
 10. `Alert()` - 43 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `AuthHarness()` --calls--> `useAuth()`  [EXTRACTED]
-  apps/web/src/auth/auth-context.test.tsx → apps/web/src/auth/auth-context.tsx
 - `main()` --calls--> `cleanupE2eData()`  [EXTRACTED]
   tests/e2e-live/run-live-e2e.mjs → scripts/cleanup-e2e.mjs
-- `main()` --calls--> `createAdminClient()`  [EXTRACTED]
-  tests/e2e-live/run-live-e2e.mjs → scripts/lib/e2e-fixtures.mjs
-- `main()` --calls--> `createAnonClient()`  [EXTRACTED]
-  tests/e2e-live/run-live-e2e.mjs → scripts/lib/e2e-fixtures.mjs
-- `signInClient()` --calls--> `createAnonClient()`  [EXTRACTED]
-  tests/e2e-live/run-live-e2e.mjs → scripts/lib/e2e-fixtures.mjs
+- `main()` --calls--> `cleanupE2eData()`  [EXTRACTED]
+  tests/e2e-live/run-realtime-e2e.mjs → scripts/cleanup-e2e.mjs
+- `loginWeb()` --calls--> `generateTotp()`  [EXTRACTED]
+  tests/e2e-live/run-realtime-e2e.mjs → scripts/lib/totp.mjs
+- `signInApiClient()` --calls--> `createAnonClient()`  [EXTRACTED]
+  tests/e2e-live/run-realtime-e2e.mjs → scripts/lib/e2e-fixtures.mjs
+- `signInApiClient()` --calls--> `generateTotp()`  [EXTRACTED]
+  tests/e2e-live/run-realtime-e2e.mjs → scripts/lib/totp.mjs
 
 ## Import Cycles
 - None detected.
 
-## Communities (145 total, 23 thin omitted)
-
-### Community 0 - "routes/admin-users.ts"
-Cohesion: 0.11
-Nodes (14): extractBearerToken(), isRecentPasswordAuth(), registerAdminUserRoutes(), clearAuthFailures(), denyAuth(), getLockoutKey(), isLockedOut(), pruneFailureTracker() (+6 more)
+## Communities (154 total, 26 thin omitted)
 
 ### Community 1 - "steps"
 Cohesion: 0.06
 Nodes (38): DATABASE_URL, GITHUB_TOKEN, POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, REQUIRE_DB_TESTS, SKIP_GITLEAKS, name (+30 more)
 
 ### Community 2 - "devDependencies"
-Cohesion: 0.11
-Nodes (24): devDependencies, jsdom@^26.1.0, @lhci/cli@^0.15.1, tailwindcss@^4.3.5, @tailwindcss/vite@^4.3.5, @testing-library/jest-dom@^6.6.3, @testing-library/react@^16.3.0, @types/react@^19.1.2 (+16 more)
+Cohesion: 0.15
+Nodes (12): devDependencies, jsdom@^26.1.0, @lhci/cli@^0.15.1, tailwindcss@^4.3.5, @testing-library/jest-dom@^6.6.3, @testing-library/react@^16.3.0, @types/react-dom@^19.1.2, jsdom (+4 more)
 
 ### Community 3 - "services/admin-users.ts"
 Cohesion: 0.06
-Nodes (38): baseConfig, buildTokens(), createStubAdminService(), createStubAuthVerifier(), recentAuthTs(), setupApp(), staleAuthTs(), AccountStatus (+30 more)
+Nodes (41): AccountStatus, AdminUserDetail, AdminUserListItem, AppRole, ApprovalStatus, AuditHistoryEntry, BulkImportResult, BulkImportRowInput (+33 more)
 
 ### Community 4 - "verify-reports-colors.mjs"
 Cohesion: 0.12
@@ -216,11 +221,11 @@ Nodes (28): compilerOptions, lib, module, moduleResolution, outDir, rootDir, typ
 
 ### Community 6 - "check-secrets.mjs"
 Cohesion: 0.09
-Nodes (27): dependencies, fastify@^5.3.2, @fastify/cors@^11.0.1, @fastify/helmet@^13.0.1, @fastify/rate-limit@^10.2.2, @supabase/supabase-js@^2.49.4, zod@^4.6.7, devDependencies (+19 more)
+Nodes (26): dependencies, @fastify/cors@^11.0.1, @fastify/helmet@^13.0.1, @fastify/rate-limit@^10.2.2, @supabase/supabase-js@^2.49.4, zod@^4.6.7, devDependencies, tsx@^4.19.3 (+18 more)
 
 ### Community 7 - "scripts"
-Cohesion: 0.10
-Nodes (21): scripts, audit:prod, build, check:bundle, check:lhci, check:rls, check:secrets, ci (+13 more)
+Cohesion: 0.05
+Nodes (46): description, devDependencies, eslint@^9.25.0, @eslint/js@^9.25.0, eslint-plugin-react-hooks@^5.2.0, globals@^16.0.0, pg@^8.23.1, playwright-core@^1.66.1 (+38 more)
 
 ### Community 8 - "createSupabaseOperationsClient"
 Cohesion: 0.12
@@ -235,7 +240,7 @@ Cohesion: 0.09
 Nodes (4): AdminUsersApiError, createApiAdminUsersClient(), getToken(), request()
 
 ### Community 11 - "auth-context.tsx"
-Cohesion: 0.18
+Cohesion: 0.19
 Nodes (16): AuthContext, AuthProvider(), INITIAL_STATE, AuthHarness(), createStubAuthClient(), ChangePasswordSchema, GENERIC_LOGIN_ERROR, GENERIC_MFA_ERROR (+8 more)
 
 ### Community 12 - "PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)"
@@ -275,36 +280,36 @@ Cohesion: 0.33
 Nodes (5): A. Chống sập, quá tải, DoS/DDoS, B. Chống lộ dữ liệu & chiếm quyền, Bảo mật (áp dụng liên tục; P9 = nghiệm thu), C. Chuỗi cung ứng & vận hành, Nghiệm thu P9 (tick hết mới qua phase)
 
 ### Community 23 - "Alert"
-Cohesion: 0.10
-Nodes (26): BulkImportPanel(), handleFile(), runImport(), parseSimpleCsv(), EmployeeDetailPanel(), handleLifecycleConfirm(), handleResetPassword(), handleSaveProfile() (+18 more)
+Cohesion: 0.12
+Nodes (21): runImport(), EmployeeDetailPanel(), handleLifecycleConfirm(), handleResetPassword(), handleSaveProfile(), runQuickAction(), translateAdminUserError(), handleExport() (+13 more)
 
 ### Community 24 - "report-metrics.ts"
-Cohesion: 0.09
-Nodes (35): InventorySnapshot, addDaysIso(), AUTH_SIGNED_OUT_EVENT, CacheEntry, classifyReportError(), clearInventoryAlertCache(), CompareMode, ComparisonRangeResult (+27 more)
+Cohesion: 0.10
+Nodes (32): InventorySnapshot, addDaysIso(), AUTH_SIGNED_OUT_EVENT, CacheEntry, classifyReportError(), clearInventoryAlertCache(), ComparisonRangeResult, computeComparisonRange() (+24 more)
 
 ### Community 25 - "api/src/config/env.ts"
-Cohesion: 0.08
-Nodes (30): buildApp(), LOG_REDACT_PATHS, LogDestinationStream, baseConfig, ApiEnv, AppEnvSchema, isValidOrigin(), isValidTrustedProxyEntry() (+22 more)
+Cohesion: 0.07
+Nodes (31): buildApp(), LOG_REDACT_PATHS, baseConfig, ApiEnv, AppEnvSchema, isValidOrigin(), isValidTrustedProxyEntry(), parseApiEnv() (+23 more)
 
 ### Community 26 - "createSupabasePayrollService"
 Cohesion: 0.23
 Nodes (10): createSupabasePayrollService(), hydratePayslips(), loadBranchMap(), loadLegalParamsForDate(), loadPeriodOrThrow(), loadProfileMap(), mapPeriodSummary(), writeAudit() (+2 more)
 
-### Community 27 - "vite.config.ts"
-Cohesion: 0.21
-Nodes (8): @vitejs/plugin-react@^4.4.1, buildCsp(), buildSecurityHeaders(), extractOrigin(), SecurityHeadersOptions, toWebsocketOrigin(), CONFIG_DIR, @vitejs/plugin-react
+### Community 27 - "security-headers.ts"
+Cohesion: 0.52
+Nodes (5): buildCsp(), buildSecurityHeaders(), extractOrigin(), SecurityHeadersOptions, toWebsocketOrigin()
 
 ### Community 28 - "Card"
-Cohesion: 0.18
-Nodes (20): DeltaBadge(), KpiCardsGrid, KpiCardsGridProps, MiniSparkline(), RevenueTrendChartProps, BASE_METRICS, TargetsDialogProps, TopItemsRankingChartProps (+12 more)
+Cohesion: 0.20
+Nodes (18): DeltaBadge(), KpiCardsGrid, KpiCardsGridProps, MiniSparkline(), BASE_METRICS, TargetsDialogProps, TopItemsRankingChartProps, computeDashboardMetrics() (+10 more)
 
 ### Community 30 - "registerPayrollRoutes"
 Cohesion: 0.11
-Nodes (21): AddAdvanceBodySchema, AddDeductionBodySchema, BranchFilterQuerySchema, CreateContractBodySchema, CreatePeriodBodySchema, extractBearerToken(), IdParamsSchema, IsoDateSchema (+13 more)
+Nodes (22): AddAdvanceBodySchema, AddDeductionBodySchema, BranchFilterQuerySchema, CreateContractBodySchema, CreatePeriodBodySchema, extractBearerToken(), IdParamsSchema, IsoDateSchema (+14 more)
 
 ### Community 31 - "vietqr.ts"
-Cohesion: 0.10
-Nodes (21): ALLOWED_MENU_IMAGE_FORMATS, AllowedMenuImageFormat, ImageValidationResult, MAX_MENU_IMAGE_BYTES, MIME_TO_FORMAT, validateMenuImageFile(), buildVietQrPayload(), crc16Ccitt() (+13 more)
+Cohesion: 0.17
+Nodes (14): buildVietQrPayload(), crc16Ccitt(), generateQrMatrix(), drawFinder(), setModule(), GF_EXP, GF_LOG, gfMul() (+6 more)
 
 ### Community 32 - "schedule-rules.ts"
 Cohesion: 0.15
@@ -312,7 +317,7 @@ Nodes (16): ApprovedLeaveInput, dateKeyToVnMidnightMs(), EvaluateComplianceInput
 
 ### Community 35 - "App.tsx"
 Cohesion: 0.11
-Nodes (34): AccountPage, AdminAuditPage, AdminBranchesPage, AdminPayrollPage, AdminPrivacyPage, AdminSettingsPage, AdminUsersPage, App() (+26 more)
+Nodes (35): AccountPage, AdminAuditPage, AdminBranchesPage, AdminPayrollPage, AdminPrivacyPage, AdminSettingsPage, AdminUsersPage, App() (+27 more)
 
 ### Community 36 - "scheduling/types.ts"
 Cohesion: 0.13
@@ -323,52 +328,48 @@ Cohesion: 0.08
 Nodes (24): environment, API_EXTERNAL_URL, GOTRUE_API_HOST, GOTRUE_API_PORT, GOTRUE_DB_DATABASE_URL, GOTRUE_DB_DRIVER, GOTRUE_DISABLE_SIGNUP, GOTRUE_JWT_ADMIN_ROLES (+16 more)
 
 ### Community 38 - "media.ts"
-Cohesion: 0.22
-Nodes (13): extractBearerToken(), MediaRouteDeps, registerMediaRoutes(), denyAuth(), requireManagerUp(), SignUploadBodySchema, buildMenuUploadFolder(), CloudinaryConfig (+5 more)
+Cohesion: 0.17
+Nodes (16): fastify@^5.3.2, LogDestinationStream, extractBearerToken(), MediaRouteDeps, registerMediaRoutes(), denyAuth(), requireManagerUp(), SignUploadBodySchema (+8 more)
 
 ### Community 39 - "attendance/types.ts"
-Cohesion: 0.12
-Nodes (25): PunchKind, managerProfile, staffProfile, AlertKind, AlertStatus, ALLOWED_SELFIE_MIMES, AttendanceAlertRecord, AttendanceCorrectionRecord (+17 more)
+Cohesion: 0.17
+Nodes (16): PunchKind, AlertStatus, ALLOWED_SELFIE_MIMES, AttendanceCorrectionValues, AttendanceDayDbStatus, AttendancePunchRecord, CorrectionRequestSchema, CorrectionStatus (+8 more)
 
 ### Community 40 - "createSupabaseAttendanceClient"
 Cohesion: 0.11
 Nodes (7): createSupabaseAttendanceClient(), extensionFromMime(), mapAlert(), mapCorrection(), mapDay(), mapDevice(), mapPunch()
 
 ### Community 41 - "AttendanceClient"
-Cohesion: 0.12
-Nodes (4): AttendanceContext, AttendanceContextValue, AttendanceProviderProps, AttendanceClient
+Cohesion: 0.11
+Nodes (5): AttendanceContext, AttendanceContextValue, AttendanceProviderProps, useAttendance(), AttendanceClient
 
 ### Community 42 - "Button"
 Cohesion: 0.09
-Nodes (36): useAuth(), POS_TABS, PosNavTabs(), QrCodeSvg(), QrCodeSvgProps, ReceiptPrintView(), AlertDescription(), buildCloudinaryMenuUrl() (+28 more)
+Nodes (32): POS_TABS, PosNavTabs(), QrCodeSvg(), QrCodeSvgProps, ReceiptPrintView(), buildCloudinaryMenuUrl(), CASH_SHIFT_STATUS_LABELS, formatShortTime() (+24 more)
 
 ### Community 43 - "kong.yml"
 Cohesion: 0.09
 Nodes (22): acls, consumer, group, allow, hide_credentials, hide_groups_header, consumers, keyauth_credentials (+14 more)
 
-### Community 46 - "Button"
-Cohesion: 0.14
-Nodes (35): ActionRequiredListProps, PeakHoursChartProps, TargetsDialog(), Props, State, ActionListSkeleton(), ChartCardSkeleton(), KpiGridSkeleton() (+27 more)
+### Community 46 - "Card"
+Cohesion: 0.18
+Nodes (24): BulkImportPanel(), handleFile(), parseSimpleCsv(), ActionRequiredListProps, PeakHoursChartProps, RevenueTrendChartProps, Props, State (+16 more)
 
 ### Community 47 - "dependencies"
-Cohesion: 0.12
-Nodes (16): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, lucide-react@^0.511.0, react@^19.1.0, react-dom@^19.1.0, react-router@^7.18.8, @supabase/supabase-js@^2.120.1 (+8 more)
+Cohesion: 0.14
+Nodes (14): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, lucide-react@^0.511.0, react@^19.1.0, react-dom@^19.1.0, react-router@^7.18.8, tailwind-merge@^3.7.3 (+6 more)
 
 ### Community 48 - "ManagerSchedulePage.tsx"
-Cohesion: 0.13
-Nodes (20): addDaysToDateKey(), buildVietnamIso(), formatVietnamHm(), getMondayDateKey(), toVietnamDateKey(), makeStubClient(), shiftSaveFormSchema, shiftTemplateSchema (+12 more)
-
-### Community 49 - "SchedulingClient"
-Cohesion: 0.08
-Nodes (5): SchedulingContext, SchedulingContextValue, SchedulingProviderProps, useScheduling(), SchedulingClient
+Cohesion: 0.11
+Nodes (23): addDaysToDateKey(), buildVietnamIso(), formatVietnamHm(), getMondayDateKey(), toVietnamDateKey(), SchedulingContext, SchedulingContextValue, SchedulingProviderProps (+15 more)
 
 ### Community 50 - "run-live-e2e.mjs"
-Cohesion: 0.08
-Nodes (47): cleanupE2eData(), IMMUTABLE_TRIGGERS, maskEmail(), assertNoCliArguments(), createFirstAdmin(), DEFAULT_ADMIN_NAME, DEFAULT_BRANCH_NAME, ensureDefaultBranch() (+39 more)
+Cohesion: 0.14
+Nodes (29): cleanupE2eData(), IMMUTABLE_TRIGGERS, maskEmail(), createAdminClient(), createAnonClient(), provisionE2eFixtures(), randomPassword(), loadLiveEnvFiles() (+21 more)
 
 ### Community 51 - "cashier-menu.test.tsx"
-Cohesion: 0.10
-Nodes (15): AppProps, AppShellRouterProps, createAuth(), renderWithProviders(), InvoiceProvider, IssueInvoiceInput, IssueInvoiceItem, IssueInvoiceResult (+7 more)
+Cohesion: 0.14
+Nodes (7): AppProps, AppShellRouterProps, InvoiceProvider, OfflineStore, OperationsContextValue, OperationsProviderProps, ReportsClient
 
 ### Community 52 - "offline-store.ts"
 Cohesion: 0.16
@@ -376,87 +377,87 @@ Nodes (7): createIndexedDbOfflineStore(), withStore(), createMemoryOfflineStore(
 
 ### Community 53 - "rest"
 Cohesion: 0.11
-Nodes (19): deploy, deploy, deploy, deploy, resources, deploy, cpus, memory (+11 more)
+Nodes (18): PGRST_DB_ANON_ROLE, PGRST_DB_MAX_ROWS, PGRST_DB_POOL, PGRST_DB_POOL_ACQUISITION_TIMEOUT, PGRST_DB_SCHEMAS, PGRST_DB_URI, PGRST_DB_USE_LEGACY_GUCS, PGRST_JWT_SECRET (+10 more)
 
-### Community 54 - "StatusBanner.tsx"
-Cohesion: 0.47
-Nodes (5): LEVEL_STYLES, StatusBannerProps, ClassifiedReportError, StoreHealthLevel, StoreStatusResult
+### Community 54 - "create-first-admin.mjs"
+Cohesion: 0.20
+Nodes (18): assertNoCliArguments(), createFirstAdmin(), DEFAULT_ADMIN_NAME, DEFAULT_BRANCH_NAME, ensureDefaultBranch(), main(), promptHidden(), promptLine() (+10 more)
 
 ### Community 57 - "StaffAttendancePage.tsx"
-Cohesion: 0.13
-Nodes (22): Alert(), AlertProps, alertVariants, useAttendance(), generateRandomDeviceId(), getDefaultDeviceLabel(), getOrCreateLocalDeviceId(), combineVnDateAndTimeToIso() (+14 more)
+Cohesion: 0.14
+Nodes (20): managerProfile, staffProfile, combineVnDateAndTimeToIso(), formatMinutesToHours(), formatVnDateTime(), formatVnTime(), getTodayVnDateString(), AlertKind (+12 more)
 
 ### Community 58 - "environment"
 Cohesion: 0.09
-Nodes (22): environment, ALLOWED_ORIGINS, API_JWT_SECRET, APP_ENV, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, CLOUDINARY_CLOUD_NAME, DB_AFTER_CONNECT_QUERY (+14 more)
+Nodes (22): environment, ALLOWED_ORIGINS, APP_ENV, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, CLOUDINARY_CLOUD_NAME, HOST, KONG_ADMIN_ACCESS_LOG (+14 more)
 
-### Community 59 - "AdminPayrollPage"
-Cohesion: 0.70
-Nodes (5): AdminPayrollPage(), confirmPending(), handleCreatePeriod(), run(), showSlips()
+### Community 59 - "Alert"
+Cohesion: 0.20
+Nodes (12): useAuth(), getHomePathForRole(), getRoleLabel(), Alert(), AlertProps, alertVariants, Label(), useOptionalAdminUsers() (+4 more)
 
 ### Community 60 - "scheduling/types.ts"
-Cohesion: 0.14
-Nodes (24): COWORKERS, MANAGER_PROFILE, STAFF_PROFILE, availabilityFormSchema, AvailabilityRecord, BranchCoworker, CreateTemplateInput, LeaveKind (+16 more)
+Cohesion: 0.13
+Nodes (26): COWORKERS, MANAGER_PROFILE, STAFF_PROFILE, availabilityFormSchema, AvailabilityRecord, BranchCoworker, CreateTemplateInput, LeaveKind (+18 more)
 
 ### Community 61 - "reports-dashboard-edge-cases.test.tsx"
-Cohesion: 0.14
-Nodes (7): WidgetErrorBoundary, DEFAULT_REPORT_TARGETS, ADMIN_PROFILE, EMPTY_DATA, EMPTY_SNAPSHOT, RICH_DATA, STAFF_PROFILE
+Cohesion: 0.11
+Nodes (15): LEVEL_STYLES, StatusBanner, StatusBannerProps, ClassifiedReportError, DEFAULT_REPORT_TARGETS, StoreHealthLevel, ReportErrorKind, ADMIN_PROFILE (+7 more)
 
 ### Community 62 - "InventoryClient"
-Cohesion: 0.15
-Nodes (5): createFallbackInventoryClient(), InventoryContext, InventoryContextValue, InventoryProviderProps, InventoryClient
+Cohesion: 0.10
+Nodes (11): createFallbackInventoryClient(), InventoryContext, InventoryContextValue, InventoryProvider(), InventoryProviderProps, InventoryClient, ADMIN_PROFILE, createAuthClient() (+3 more)
 
-### Community 64 - "run-db-tests.mjs"
-Cohesion: 0.21
-Nodes (10): createRunner(), databaseUrl, dropAndRecreateTestDb(), isCommandAvailable(), isDockerContainerRunning(), migrationsDir, prepareFreshDb(), ROOT (+2 more)
+### Community 64 - "Button"
+Cohesion: 0.25
+Nodes (14): TargetsDialog(), Badge(), BadgeProps, badgeVariants, Button(), ButtonProps, buttonVariants, Input() (+6 more)
 
 ### Community 65 - "AuthVerifier"
-Cohesion: 0.11
-Nodes (15): AdminBranchRouteDeps, BranchIdParamsSchema, CreateBranchBodySchema, extractBearerToken(), registerAdminBranchRoutes(), requireAuth(), UpdateBranchBodySchema, WageRegionSchema (+7 more)
+Cohesion: 0.19
+Nodes (10): BuildAppOptions, AdminBranchRouteDeps, BranchIdParamsSchema, CreateBranchBodySchema, extractBearerToken(), registerAdminBranchRoutes(), requireAuth(), UpdateBranchBodySchema (+2 more)
 
 ### Community 66 - "services/reports.ts"
-Cohesion: 0.06
-Nodes (36): BuildAppOptions, AdminUserRouteDeps, PayrollRouteDeps, extractBearerToken(), IsoDateSchema, parseDateRange(), registerReportRoutes(), denyAuth() (+28 more)
+Cohesion: 0.07
+Nodes (32): extractBearerToken(), IsoDateSchema, parseDateRange(), registerReportRoutes(), denyAuth(), resolveScopedBranch(), verifyManagerOrAdmin(), ReportExportQuerySchema (+24 more)
 
-### Community 67 - "StaffPayslipsPage.tsx"
-Cohesion: 0.06
-Nodes (20): createApiPayrollClient(), call(), token(), createFallbackPayrollClient(), PayrollContext, PayrollProvider(), usePayroll(), formatMinutes() (+12 more)
+### Community 67 - "AdminPayrollPage.tsx"
+Cohesion: 0.15
+Nodes (20): PayrollContext, usePayroll(), formatMinutes(), formatVnd(), STATUS_LABEL, PERIOD, SLIP, CreatePeriodInput (+12 more)
 
 ### Community 68 - "report-export.ts"
-Cohesion: 0.11
-Nodes (27): buildCsvBuffer(), buildWorksheetXml(), buildXlsxBuffer(), buildZip(), columnLetter(), crc32(), CRC32_TABLE, escapeCsvCell() (+19 more)
+Cohesion: 0.22
+Nodes (13): buildCsvBuffer(), buildWorksheetXml(), buildXlsxBuffer(), buildZip(), columnLetter(), crc32(), CRC32_TABLE, escapeCsvCell() (+5 more)
 
 ### Community 69 - "rules"
 Cohesion: 0.11
 Nodes (17): channels, email, telegram, enabled, recipient_env, smtp_host_env, rules, channels (+9 more)
 
-### Community 70 - "realtime"
-Cohesion: 0.08
-Nodes (23): driver, driver, internal, networks, edge_net, internal_net, cap_drop, container_name (+15 more)
+### Community 70 - "environment"
+Cohesion: 0.10
+Nodes (20): API_JWT_SECRET, DB_AFTER_CONNECT_QUERY, DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USER, ERL_AFLAGS (+12 more)
 
 ### Community 71 - "reports/types.ts"
-Cohesion: 0.15
-Nodes (16): ReportsContext, AttendanceSummaryRow, BranchOption, CogsMarginRow, ExportReportParams, InventoryVarianceRow, LaborCostRow, ReconciliationRow (+8 more)
+Cohesion: 0.13
+Nodes (21): createApiReportsClient(), buildQuery(), getAccessToken(), safeFetch(), throwHttpError(), isValidDashboardPayload(), mapStatusToErrorKind(), AttendanceSummaryRow (+13 more)
 
 ### Community 72 - "db"
 Cohesion: 0.12
-Nodes (16): command, container_name, environment, image, networks, restart, security_opt, user (+8 more)
+Nodes (17): command, container_name, deploy, environment, image, networks, restart, security_opt (+9 more)
 
 ### Community 73 - "ref_node_path"
-Cohesion: 0.13
-Nodes (11): loadApiDotEnv(), LoadDotEnvResult, parseDotEnvContent(), start(), ROOT, collectSourceFiles(), ROOT, SCAN_DIRS (+3 more)
+Cohesion: 0.10
+Nodes (13): loadApiDotEnv(), LoadDotEnvResult, parseDotEnvContent(), start(), eslint, vitest, ROOT, collectSourceFiles() (+5 more)
 
 ### Community 74 - "check-secrets.mjs"
-Cohesion: 0.24
-Nodes (11): ALLOWED_LOCAL_PG_PLACEHOLDERS, FORBIDDEN_WEB_PATTERNS, IGNORE_DIRS, IGNORE_FILES, main(), resolveMissingGitleaksBehavior(), ROOT, scanContentForSecrets() (+3 more)
+Cohesion: 0.15
+Nodes (14): ALLOWED_LOCAL_PG_PLACEHOLDERS, FORBIDDEN_WEB_PATTERNS, IGNORE_DIRS, IGNORE_FILES, main(), resolveMissingGitleaksBehavior(), ROOT, scanContentForSecrets() (+6 more)
 
 ### Community 76 - "with"
 Cohesion: 0.05
-Nodes (44): image, ALLOWED_ORIGINS, APP_ENV, PORT, TRUST_PROXY, jobs, semgrep, trivy (+36 more)
+Nodes (45): image, ALLOWED_ORIGINS, API_HOST, API_PORT, APP_ENV, TRUST_PROXY, jobs, semgrep (+37 more)
 
 ### Community 77 - "supabase-operations-client.ts"
-Cohesion: 0.12
-Nodes (30): ReceiptPrintViewProps, CachedBranchMenu, createAuthClientFor(), InMemoryRealtimeBackend, renderClientView(), SignedCloudinaryResponse, CashShiftRecord, CashShiftStatus (+22 more)
+Cohesion: 0.18
+Nodes (18): SignedCloudinaryResponse, CashShiftStatus, CreateMenuCategoryInput, CreateMenuItemInput, InvoiceStatus, OrderItemRecord, OrderRealtimeEvent, OrderShortageSummary (+10 more)
 
 ### Community 79 - "api"
 Cohesion: 0.12
@@ -467,20 +468,20 @@ Cohesion: 0.07
 Nodes (26): BulkImportBodySchema, CccdSchema, ContractInputSchema, ContractTypeSchema, CreateUserBodySchema, csvCell(), DeleteBodySchema, DeleteQuerySchema (+18 more)
 
 ### Community 82 - "auth"
-Cohesion: 0.12
-Nodes (16): cap_drop, container_name, depends_on, deploy, image, networks, read_only, restart (+8 more)
+Cohesion: 0.11
+Nodes (17): cap_drop, container_name, deploy, image, networks, read_only, restart, security_opt (+9 more)
 
 ### Community 83 - "InventoryPage.tsx"
-Cohesion: 0.14
-Nodes (16): Badge(), BadgeProps, badgeVariants, evaluateStocktakePreview(), formatVnd(), getTodayVietnamIso(), validateReceiveLine(), validateWasteInput() (+8 more)
+Cohesion: 0.13
+Nodes (14): evaluateStocktakePreview(), formatVnd(), getTodayVietnamIso(), validateReceiveLine(), validateWasteInput(), EMPTY_SNAPSHOT, InventoryPage(), handleReceiveSubmit() (+6 more)
 
-### Community 84 - "ref_node_child_process"
-Cohesion: 0.47
-Nodes (3): main(), resolveNpmInvocation(), STEPS
+### Community 84 - "order-kds-e2e.test.tsx"
+Cohesion: 0.17
+Nodes (15): ReceiptPrintViewProps, createAuth(), renderWithProviders(), CachedBranchMenu, createAuthClientFor(), InMemoryRealtimeBackend, renderClientView(), CashShiftRecord (+7 more)
 
 ### Community 85 - "run-db-tests.mjs"
-Cohesion: 0.27
-Nodes (13): buildPublicRlsAuditSql(), createRunner(), evaluateRlsAuditRows(), isCommandAvailable(), isDockerContainerRunning(), main(), parsePgBool(), parseRlsAuditOutput() (+5 more)
+Cohesion: 0.14
+Nodes (23): buildPublicRlsAuditSql(), createRunner(), evaluateRlsAuditRows(), isCommandAvailable(), isDockerContainerRunning(), main(), parsePgBool(), parseRlsAuditOutput() (+15 more)
 
 ### Community 86 - "caddy"
 Cohesion: 0.12
@@ -495,12 +496,16 @@ Cohesion: 0.15
 Nodes (14): build, build, cap_drop, container_name, networks, read_only, restart, security_opt (+6 more)
 
 ### Community 89 - "ReportsDashboardPage.tsx"
-Cohesion: 0.19
-Nodes (21): StatusBanner, StatusBannerSkeleton(), useInventory(), formatTimeVN(), isValidIsoDate(), isValidUuid(), loadReportTargets(), loadSavedReportFilters() (+13 more)
+Cohesion: 0.13
+Nodes (23): WidgetErrorBoundary, StatusBannerSkeleton(), useInventory(), CompareMode, DatePreset, EMPTY_INVENTORY_ALERTS, formatTimeVN(), InventoryAlertsData (+15 more)
+
+### Community 90 - "cloudinary-url.ts"
+Cohesion: 0.14
+Nodes (11): ALLOWED_MENU_IMAGE_FORMATS, AllowedMenuImageFormat, ImageValidationResult, MAX_MENU_IMAGE_BYTES, MIME_TO_FORMAT, validateMenuImageFile(), IssueInvoiceInput, IssueInvoiceItem (+3 more)
 
 ### Community 91 - "RealtimeManager"
-Cohesion: 0.06
-Nodes (45): AppShell(), AppShellProps, RT_STATUS_META, AuthenticatedShell(), AuthenticatedShellProps, ADMIN_NAV, getDrawerNavForRole(), getPrimaryNavForRole() (+37 more)
+Cohesion: 0.07
+Nodes (38): ADM, BRANCH_KEY_MAP, FAST, FORBIDDEN_REALTIME_TABLES, getDebounceMsForTable(), getQueryKeysForTable(), OPS, resolveDomainTables() (+30 more)
 
 ### Community 92 - "interval"
 Cohesion: 0.49
@@ -514,9 +519,9 @@ Nodes (13): environment, AGE_RECIPIENT, BACKUP_SCHEDULE, OFFSITE_REMOTE, PGDATAB
 Cohesion: 0.21
 Nodes (12): AUTH_STUB_SQL, assertOk(), createPgRunner(), databaseUrl, encryptAndDecrypt(), hasCmd(), isDockerRunning(), migrationsDir (+4 more)
 
-### Community 95 - "storage"
-Cohesion: 0.15
-Nodes (13): rest, condition, storage, cap_drop, container_name, depends_on, deploy, image (+5 more)
+### Community 95 - "db"
+Cohesion: 0.12
+Nodes (16): condition, depends_on, depends_on, condition, auth, db, realtime, rest (+8 more)
 
 ### Community 96 - "services/payroll.ts"
 Cohesion: 0.11
@@ -524,15 +529,19 @@ Nodes (25): AddAdvanceInput, AddDeductionInput, AdvanceRow, AttendanceDayRow, Br
 
 ### Community 97 - "environment"
 Cohesion: 0.10
-Nodes (20): ANON_KEY, DATABASE_URL, FILE_SIZE_LIMIT, FILE_STORAGE_BACKEND_PATH, GLOBAL_S3_BUCKET, PGRST_DB_ANON_ROLE, PGRST_DB_MAX_ROWS, PGRST_DB_POOL (+12 more)
+Nodes (20): ANON_KEY, DATABASE_URL, FILE_SIZE_LIMIT, FILE_STORAGE_BACKEND_PATH, GLOBAL_S3_BUCKET, POSTGREST_URL, REGION, SERVICE_KEY (+12 more)
 
 ### Community 98 - "payroll-calculator.ts"
 Cohesion: 0.13
 Nodes (22): AmountLineInput, AttendanceCalcInput, BhxhRatesParam, calculatePayslip(), calculateProgressivePit(), checkContractBelowMinWage(), ContractCalcInput, getRegionWage() (+14 more)
 
+### Community 99 - "check-bundle.mjs"
+Cohesion: 0.21
+Nodes (14): ASSETS_DIR, collectRouteOwnAssets(), collectStaticGraph(), computeRouteBudgets(), DIST_DIR, evaluateBundleReport(), FORBIDDEN_PATTERNS, INDEX_HTML (+6 more)
+
 ### Community 100 - "kong"
-Cohesion: 0.11
-Nodes (18): condition, auth, realtime, storage, cap_drop, container_name, depends_on, image (+10 more)
+Cohesion: 0.18
+Nodes (11): cap_drop, container_name, image, networks, read_only, restart, security_opt, tmpfs (+3 more)
 
 ### Community 101 - "attendance-calc.ts"
 Cohesion: 0.33
@@ -559,8 +568,8 @@ Cohesion: 0.22
 Nodes (8): concurrency, cancel-in-progress, group, jobs, name, permissions, contents, packages
 
 ### Community 107 - "env"
-Cohesion: 0.22
-Nodes (9): GHCR_TOKEN, GHCR_USER, IMAGE_REF, SERVER_HOST, SERVER_PORT, SERVER_USER, SSH_KNOWN_HOSTS, SSH_PRIVATE_KEY (+1 more)
+Cohesion: 0.18
+Nodes (11): GHCR_TOKEN, GHCR_USER, IMAGE_REF, INPUT_IMAGE_TAG, REPO_OWNER, SERVER_HOST, SERVER_PORT, SERVER_USER (+3 more)
 
 ### Community 108 - "volumes"
 Cohesion: 0.25
@@ -574,13 +583,13 @@ Nodes (8): container_name, image, ports, restart, security_opt, user, volumes, g
 Cohesion: 0.25
 Nodes (8): cap_add, container_name, image, ports, restart, security_opt, volumes, netdata
 
-### Community 111 - "createAuthClientFromSupabase"
-Cohesion: 0.17
-Nodes (3): createAuthClientFromSupabase(), isAppRole(), isAssuranceLevel()
+### Community 111 - "admin-users.test.ts"
+Cohesion: 0.18
+Nodes (10): baseConfig, buildTokens(), createStubAdminService(), createStubAuthVerifier(), recentAuthTs(), setupApp(), staleAuthTs(), AuditRecordInput (+2 more)
 
-### Community 112 - "ReportApiError"
-Cohesion: 0.35
-Nodes (8): createApiReportsClient(), buildQuery(), getAccessToken(), safeFetch(), throwHttpError(), isValidDashboardPayload(), mapStatusToErrorKind(), ReportApiError
+### Community 112 - "user-permission-matrix.ts"
+Cohesion: 0.19
+Nodes (13): ADMIN_MAX_BULK_IMPORT_ROWS, assertActionAllowed(), assertCreateUserPayloadInScope(), assertUpdateUserPayloadInScope(), getBulkImportLimit(), MANAGER_CREATE_ALLOWED_FIELDS, MANAGER_MAX_BULK_IMPORT_ROWS, MANAGER_UPDATE_ALLOWED_FIELDS (+5 more)
 
 ### Community 113 - "main.tsx"
 Cohesion: 0.09
@@ -608,7 +617,7 @@ Nodes (6): steps, steps, id, name, run, uses
 
 ### Community 119 - "AdminUsersPage.tsx"
 Cohesion: 0.07
-Nodes (47): getHomePathForRole(), getRoleLabel(), AppRole, AUDIT_ACTION_LABELS, CONTRACT_TYPE_LABELS, EmployeeDetailPanelProps, ROLE_OPTIONS, STATUS_LABELS (+39 more)
+Nodes (44): AppRole, AUDIT_ACTION_LABELS, CONTRACT_TYPE_LABELS, EmployeeDetailPanelProps, ROLE_OPTIONS, STATUS_LABELS, AccountStatus, AdminUserDetail (+36 more)
 
 ### Community 120 - "backup.sh"
 Cohesion: 0.50
@@ -627,74 +636,98 @@ Cohesion: 0.40
 Nodes (5): environment, name, needs, runs-on, deploy
 
 ### Community 130 - "admin-settings.ts"
-Cohesion: 0.16
-Nodes (11): AdminSettingsRouteDeps, AuditQuerySchema, CheckPasswordBodySchema, csvCell(), extractBearerToken(), registerAdminSettingsRoutes(), requireAdminAal2(), requireAuthenticated() (+3 more)
+Cohesion: 0.14
+Nodes (13): AdminSettingsRouteDeps, AuditQuerySchema, CheckPasswordBodySchema, csvCell(), extractBearerToken(), registerAdminSettingsRoutes(), requireAdminAal2(), requireAuthenticated() (+5 more)
 
-### Community 131 - "vitest"
+### Community 131 - "auth/types.ts"
 Cohesion: 0.10
-Nodes (16): unauthClient, createSharedSupabaseClient(), createSupabaseAuthClient(), AssuranceLevel, AuthProfile, AuthSessionSummary, AuthStateChangeCallback, AuthStatus (+8 more)
+Nodes (13): createAuthClientFromSupabase(), createSharedSupabaseClient(), createSupabaseAuthClient(), isAppRole(), isAssuranceLevel(), AssuranceLevel, AuthProfile, AuthSessionSummary (+5 more)
+
+### Community 132 - "AppShell.tsx"
+Cohesion: 0.24
+Nodes (12): AppShell(), AppShellProps, RT_STATUS_META, AuthenticatedShell(), AuthenticatedShellProps, ADMIN_NAV, getDrawerNavForRole(), getPrimaryNavForRole() (+4 more)
 
 ### Community 133 - "app-settings.ts"
-Cohesion: 0.10
-Nodes (22): createAdminServicesFromClient(), writeAudit(), createSupabaseAdminClients(), assertNotLastActiveAdmin(), upsertCccd(), writeAudit(), scrubAuditJson(), AppSettingsSnapshot (+14 more)
+Cohesion: 0.13
+Nodes (13): baseConfig, defaultSnapshot, setup(), AppSettingsSnapshot, AuditLogQuery, AuditLogRow, createSupabaseAppSettingsService(), loadMap() (+5 more)
 
 ### Community 134 - "email-provider.ts"
 Cohesion: 0.16
 Nodes (9): ExtendedAdminUsersDeps, buildInviteEmailContent(), createEmailProvider(), EmailProvider, EmailSendResult, InviteEmailPayload, MockFileEmailProvider, SmtpConfig (+1 more)
 
 ### Community 135 - "AuthContextValue"
-Cohesion: 0.28
+Cohesion: 0.32
 Nodes (3): AuthContextValue, ActionResult, AuthState
 
 ### Community 136 - "AdminUserDomainError"
-Cohesion: 0.12
-Nodes (20): AdminUserDomainError, AppRole, attachExtendedAdminUserMethods(), enforceManagerCreateQuota(), sendInviteForUser(), writeAudit(), ADMIN_MAX_BULK_IMPORT_ROWS, assertActionAllowed() (+12 more)
+Cohesion: 0.28
+Nodes (6): AdminUserDomainError, attachExtendedAdminUserMethods(), enforceManagerCreateQuota(), sendInviteForUser(), writeAudit(), assertManagerTargetStaffInBranch()
 
-### Community 141 - "privacy/types.ts"
-Cohesion: 0.09
-Nodes (15): PrivacyProviderProps, createSupabasePrivacyClient(), mapConsent(), mapDataRequest(), mapRetentionRun(), ConsentRecord, CreateDataRequestSchema, CURRENT_CONSENT_VERSION (+7 more)
+### Community 137 - "createSupabasePrivacyClient"
+Cohesion: 0.23
+Nodes (4): createSupabasePrivacyClient(), mapConsent(), mapDataRequest(), mapRetentionRun()
+
+### Community 138 - "verifyAccess"
+Cohesion: 0.17
+Nodes (12): extractBearerToken(), isRecentPasswordAuth(), clearAuthFailures(), denyAuth(), getLockoutKey(), isLockedOut(), pruneFailureTracker(), recordAuthFailure() (+4 more)
+
+### Community 139 - "vite.config.ts"
+Cohesion: 0.17
+Nodes (9): @tailwindcss/vite@^4.3.5, vite@^6.3.3, vite-plugin-pwa@^1.3.0, @vitejs/plugin-react@^4.4.1, CONFIG_DIR, @tailwindcss/vite, vite, vite-plugin-pwa (+1 more)
+
+### Community 140 - "createApiPayrollClient"
+Cohesion: 0.20
+Nodes (3): createApiPayrollClient(), call(), token()
+
+### Community 141 - "PrivacyPage.tsx"
+Cohesion: 0.17
+Nodes (16): AlertDescription(), PrivacyContext, usePrivacy(), ConsentRecord, CreateDataRequestSchema, CURRENT_CONSENT_VERSION, DataRequestKind, DataRequestRecord (+8 more)
+
+### Community 142 - "live-env.mjs"
+Cohesion: 0.29
+Nodes (10): main(), record(), results, decodeJwtMeta(), __dirname, extractProjectRefFromUrl(), __filename, maskSecret() (+2 more)
 
 ### Community 143 - "routes/payroll.test.ts"
 Cohesion: 0.29
 Nodes (9): createFakePayrollService(), makeActors(), setup(), TEST_ENV, PayslipDetail, formatMinutesAsHours(), formatVndAscii(), generatePayslipPdf() (+1 more)
 
-### Community 145 - "package.json"
-Cohesion: 0.17
-Nodes (11): description, pg@^8.23.1, playwright-core@^1.66.1, typescript@^5.8.3, name, private, version, workspaces (+3 more)
+### Community 146 - "AuthClient"
+Cohesion: 0.15
+Nodes (3): unauthClient, AuthProviderProps, AuthClient
 
-### Community 147 - "environment"
-Cohesion: 0.18
-Nodes (11): KONG_ADMIN_ACCESS_LOG, KONG_ADMIN_ERROR_LOG, KONG_DATABASE, KONG_DECLARATIVE_CONFIG, KONG_DNS_ORDER, KONG_PLUGINS, KONG_PROXY_ACCESS_LOG, KONG_PROXY_ERROR_LOG (+3 more)
+### Community 147 - "resources"
+Cohesion: 0.20
+Nodes (10): deploy, deploy, deploy, resources, deploy, cpus, memory, limits (+2 more)
 
-### Community 148 - "devDependencies"
-Cohesion: 0.24
-Nodes (10): devDependencies, @eslint/js@^9.25.0, eslint-plugin-react-hooks@^5.2.0, globals@^16.0.0, typescript-eslint@^8.31.0, vitest@^3.1.2, @eslint/js, eslint-plugin-react-hooks (+2 more)
+### Community 148 - "web/package.json"
+Cohesion: 0.22
+Nodes (8): @supabase/supabase-js@^2.120.1, @types/react@^19.1.2, @supabase/supabase-js, name, private, type, version, @types/react
 
-### Community 150 - "InventoryPage.test.tsx"
+### Community 150 - "volumes"
 Cohesion: 0.29
-Nodes (5): ADMIN_PROFILE, createAuthClient(), MANAGER_PROFILE, renderPage(), STAFF_PROFILE
+Nodes (7): volumes, backup_spool, caddy_config, caddy_data, pg_data, pg_wal_archive, storage_data
 
-### Community 154 - "engines"
-Cohesion: 0.67
-Nodes (3): engines, node, npm
+### Community 151 - "device-id.ts"
+Cohesion: 0.50
+Nodes (4): generateRandomDeviceId(), getDefaultDeviceLabel(), getOrCreateLocalDeviceId(), handleRegisterDevice()
 
 ## Knowledge Gaps
-- **23 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **26 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vitest` connect `vitest` to `services/admin-users.ts`, `app-settings.ts`, `AdminUserDomainError`, `auth-context.tsx`, `privacy/types.ts`, `routes/payroll.test.ts`, `package.json`, `devDependencies`, `InventoryPage.test.tsx`, `report-metrics.ts`, `services/payroll.test.ts`, `api/src/config/env.ts`, `vite.config.ts`, `Card`, `eslint`, `vietqr.ts`, `schedule-rules.ts`, `attendance/types.ts`, `run-live-e2e.mjs`, `cashier-menu.test.tsx`, `scheduling/types.ts`, `reports-dashboard-edge-cases.test.tsx`, `services/reports.ts`, `StaffPayslipsPage.tsx`, `report-export.ts`, `ref_node_path`, `check-secrets.mjs`, `supabase-operations-client.ts`, `ref_node_child_process`, `run-db-tests.mjs`, `supabase-inventory-client.ts`, `RealtimeManager`, `payroll-calculator.ts`, `attendance-calc.ts`, `main.tsx`?**
-  _High betweenness centrality (0.161) - this node is a cross-community bridge._
-- **Should `routes/admin-users.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.10588235294117647 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `Button` to `devDependencies`, `auth-context.tsx`, `Card`, `App.tsx`, `AttendanceClient`, `Button`, `dependencies`, `ManagerSchedulePage.tsx`, `SchedulingClient`, `cashier-menu.test.tsx`, `StatusBanner.tsx`, `StaffAttendancePage.tsx`, `scheduling/types.ts`, `InventoryClient`, `StaffPayslipsPage.tsx`, `reports/types.ts`, `InventoryPage.tsx`, `ReportsDashboardPage.tsx`, `RealtimeManager`, `main.tsx`, `AdminUsersPage.tsx`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+- **Why does `vitest` connect `ref_node_path` to `devDependencies`, `services/admin-users.ts`, `auth/types.ts`, `app-settings.ts`, `scripts`, `auth-context.tsx`, `vite.config.ts`, `PrivacyPage.tsx`, `routes/payroll.test.ts`, `AuthClient`, `report-metrics.ts`, `services/payroll.test.ts`, `api/src/config/env.ts`, `security-headers.ts`, `Card`, `schedule-rules.ts`, `create-first-admin.mjs`, `StaffAttendancePage.tsx`, `Alert`, `scheduling/types.ts`, `reports-dashboard-edge-cases.test.tsx`, `InventoryClient`, `services/reports.ts`, `AdminPayrollPage.tsx`, `report-export.ts`, `check-secrets.mjs`, `order-kds-e2e.test.tsx`, `run-db-tests.mjs`, `supabase-inventory-client.ts`, `cloudinary-url.ts`, `RealtimeManager`, `payroll-calculator.ts`, `check-bundle.mjs`, `attendance-calc.ts`, `admin-users.test.ts`, `user-permission-matrix.ts`, `main.tsx`, `AdminUsersPage.tsx`?**
+  _High betweenness centrality (0.182) - this node is a cross-community bridge._
 - **Should `steps` be split into smaller, more focused modules?**
   _Cohesion score 0.05668016194331984 - nodes in this community are weakly interconnected._
-- **Why does `createFallbackOperationsClient()` connect `createFallbackOperationsClient` to `cashier-menu.test.tsx`?**
-  _High betweenness centrality (0.018) - this node is a cross-community bridge._
-- **Should `devDependencies` be split into smaller, more focused modules?**
-  _Cohesion score 0.11 - nodes in this community are weakly interconnected._
+- **Why does `createApiAdminUsersClient()` connect `main.tsx` to `main.tsx`, `AdminUsersPage.tsx`?**
+  _High betweenness centrality (0.032) - this node is a cross-community bridge._
 - **Should `services/admin-users.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05697278911564626 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06196078431372549 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `Button` to `AppShell.tsx`, `auth-context.tsx`, `PrivacyPage.tsx`, `web/package.json`, `Card`, `App.tsx`, `AttendanceClient`, `Button`, `Card`, `dependencies`, `ManagerSchedulePage.tsx`, `StaffAttendancePage.tsx`, `Alert`, `scheduling/types.ts`, `reports-dashboard-edge-cases.test.tsx`, `InventoryClient`, `AdminPayrollPage.tsx`, `InventoryPage.tsx`, `ReportsDashboardPage.tsx`, `RealtimeManager`, `main.tsx`, `AdminUsersPage.tsx`?**
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
+- **Should `verify-reports-colors.mjs` be split into smaller, more focused modules?**
+  _Cohesion score 0.11692307692307692 - nodes in this community are weakly interconnected._
+- **Should `package.json` be split into smaller, more focused modules?**
+  _Cohesion score 0.06451612903225806 - nodes in this community are weakly interconnected._

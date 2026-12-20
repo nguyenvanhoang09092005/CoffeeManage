@@ -70,8 +70,13 @@ function createMockSupabase() {
         subscribeCb: undefined as ((status: ChannelSubscribeStatus) => void) | undefined,
       };
       const ch: RealtimeChannelLike = {
-        on(_t, filter, cb) {
-          rec.handlers.push({ table: filter.table, cb });
+        on(t: string, filter: unknown, cb: unknown) {
+          if (t === 'postgres_changes') {
+            rec.handlers.push({
+              table: (filter as { table: string }).table,
+              cb: cb as (p: { eventType: string; new?: Record<string, unknown> }) => void,
+            });
+          }
           return ch;
         },
         subscribe(cb) {
