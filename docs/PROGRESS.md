@@ -1,7 +1,7 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **REALTIME-FIX hoàn tất** (`0017_realtime_sync.sql` đã áp dụng lên Supabase dev — 21/21 bảng trong `supabase_realtime`, 49/49 RLS; sửa 3 lỗi gốc Realtime multiplexing/system error, offline→online resync, multi-tab call stack recursion; `test:realtime` 2-browser Playwright **7/7 PASS**, 0 console errors, `phx_join=3/phx_leave=3`, `e2e_*=0`)
+- Phase hiện tại: **PERF-LOADTEST hoàn tất** (kiểm thử tải tăng từng bước `5->10->20->50->100 VUs` trên Supabase dev `ojvrbiixtejlqqpvhokl` + Fastify API, cleanup `0` leftover / `9/9` triggers; áp dụng `0018_performance_indexes.sql` + cache báo cáo 15s có coalescing & invalidation; báo cáo `docs/PERFORMANCE_AUDIT.md`, `docs/LOAD_TEST_REPORT.md`, `docs/SUPABASE_CAPACITY_PLAN.md`)
 - **Task kế tiếp (đúng 1 việc):** Điền SMTP (`SMTP_*`), `DEFAULT_NEW_USER_PASSWORD`, `WEB_BASE_URL`, bật Docker chạy `npm run test:db`/`check:rls`, rồi triển khai G6.2/G6.4/G6.5/G6.6 hoặc Go-Live VPS thật (P9/P10)
 - Cập nhật lần cuối: 2026-12-20
 - Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
@@ -21,7 +21,8 @@
 - [x] FIX-LOGIN + E2E-LIVE: sửa lỗi 422 MFA enroll + CSP env dir, `diagnose:live` 14/14 PASS, `test:live` 17 PASS / 0 FAIL / 1 SKIP, `docs/LIVE_TEST_REPORT.md` (`fixlogin-done`)
 - [x] FIX-CLEANUP: sửa `scripts/cleanup-e2e.mjs` theo schema thật (`item_id`), `SAVEPOINT` + `try/catch` từng bước, xác minh 9/9 trigger bật lại, dọn sạch `e2e_*` = 0, `test:live` **18 PASS / 0 FAIL / 0 SKIP** (`fixcleanup-done`)
 - [x] AUDIT-P0 (AUD-001/002/003 + 0014): áp dụng `0011`–`0014` lên dev, `pay_and_complete_order`, thu hồi `record_payment`, UI "Chưa mở ca két", `save_payroll_calculation` + chặn duyệt stale payslip + banner `legal_params_unverified`, `stock_shortages` + `resolve_stock_shortage` + cảnh báo dashboard Food cost (AUD-005 dừng chờ TOTP admin)
-- [x] ADMIN-COMPLETE (`admin-done`): `0015`+`0016` (ma trận quyền G1 tập trung, `app_settings` + mật khẩu mặc định AES-256-GCM từ `DEFAULT_NEW_USER_PASSWORD`, `user_invites` + `EmailProvider`/mock `tmp/emails/`, `/admin/settings`, `/admin/users` đủ vòng đời + duyệt tài khoản Manager tạo + CSV import/export + mẫu quyền `cashier`/`barista`/`shift_lead`, `/admin/branches`, `/admin/audit`, `/install`, `/auth/confirm`, `/admin/payroll` tạo kỳ), `test:live` **20 PASS / 0 FAIL / 0 SKIP**
+- [x] PERF-LOADTEST: `0018_performance_indexes.sql` + cache `/reports/summary` (15s TTL + coalescing + refresh invalidation, `96/96` API tests), `tests/perf/run-stepped-load.mjs` + `order-load.js` (`submit_order`), kiểm chứng ổn định **10 VUs sustained / 20 VUs burst** trên Nano/Micro EU-West-1 (chưa đạt 100 VUs do Shared-CPU & Realtime `postgres_changes` fan-out), `docs/{PERFORMANCE_AUDIT,LOAD_TEST_REPORT,SUPABASE_CAPACITY_PLAN}.md`
+- [x] PHASE1-REAUTH-DELETE: bỏ gate mật khẩu 5 phút khỏi admin/manager writes và payroll approve/lock (vẫn giữ role + AAL2 + RLS/audit), thêm `ConfirmDeleteDialog` cho mọi nút xóa dữ liệu ở nhân sự, chi nhánh và lịch; `96/96` API + `176/176` web tests, typecheck/build/lint xanh (`phase1-reauth-delete-done`)
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).

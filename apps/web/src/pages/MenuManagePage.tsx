@@ -354,7 +354,7 @@ export default function MenuManagePage() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <Label htmlFor="menu-item-image">Ảnh món (JPG/PNG/WebP, ≤2 MB)</Label>
+                <Label htmlFor="menu-item-image">Ảnh món (JPG/PNG/WebP, ≤20 MB)</Label>
                 <div className="flex items-center gap-3">
                   <label
                     htmlFor="menu-item-image"

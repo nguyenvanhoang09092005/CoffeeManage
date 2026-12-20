@@ -44,7 +44,7 @@ flowchart TB
 | **CCCD / Giấy tờ định danh** | `employee_sensitive_profiles` | **CẤM TUYỆT ĐỐI (OFF)** | Mã hóa AES-256-GCM bằng `CCCD_ENCRYPTION_KEY` tách riêng (`SEC-P1-01`), chỉ Admin + AAL2 đọc qua API có `audit_log`. |
 | **Phiếu lương & Chi tiết lương** | `payslips`, `payslip_lines` | **CẤM TUYỆT ĐỐI (OFF)** | Manager bị chặn 100% ở cả RLS và API. Staff chỉ đọc phiếu lương `locked` của chính mình qua `GET /payroll/payslips/me` (không stream qua WebSocket). |
 | **Hợp đồng, Ứng lương, Khấu trừ** | `employment_contracts`, `advances`, `deductions` | **CẤM TUYỆT ĐỐI (OFF)** | Chỉ truy vấn qua Fastify API `/payroll/*` có kiểm tra Role + AAL2. |
-| **Mật khẩu mặc định & Token mời** | `app_settings`, `user_invites` | **CẤM TUYỆT ĐỐI (OFF)** | Không bao giờ rời khỏi tầng Fastify API Admin AAL2 + recent password re-auth (`SEC-P1-03`). |
+| **Mật khẩu mặc định & Token mời** | `app_settings`, `user_invites` | **CẤM TUYỆT ĐỐI (OFF)** | Không bao giờ rời khỏi tầng Fastify API Admin AAL2; mọi thay đổi vẫn qua phân quyền, audit và RLS. |
 | **Trạng thái kỳ lương** | `payroll_periods` | **BẬT (Metadata Only)** | Chỉ chứa `id`, `branch_id`, `period_month`, `status` — **không chứa số tiền lương cá nhân**. RLS chỉ cho `admin` và `manager` (chi nhánh mình); `staff` bị chặn hoàn toàn. Khi UI refetch chi tiết vẫn phải qua Fastify API kiểm tra AAL2. |
 | **Hồ sơ nhân sự cơ bản** | `profiles` | **BẬT (Có kiểm soát)** | `staff` chỉ thấy duy nhất dòng `id = auth.uid()` theo RLS (không nhận được bất kỳ event `profiles` nào của đồng nghiệp). `manager` chỉ thấy nhân sự `branch_id = app.user_branch()`. |
 

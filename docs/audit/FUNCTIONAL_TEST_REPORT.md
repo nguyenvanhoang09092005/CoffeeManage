@@ -7,7 +7,7 @@ Kiểm thử thực tế trên trình duyệt Chromium (Playwright) nối trực
 | Đăng nhập & MFA | `/login`, `/mfa` | Có | Có | Đăng nhập email/MK + TOTP AAL2 | Bắt buộc AAL2 cho Admin/Manager | **PASS** |
 | Dashboard Tổng quan | `/admin/overview`, `/manager/overview` | Có | Có (231.000₫, 6 đơn, Food cost 12,1%) | Preset (Hôm nay/7d/30d/Tháng này), lọc chi nhánh, so sánh | Admin/Manager; Staff bị chặn 403 | **PASS** |
 | Báo cáo & Xuất file | `/admin/reports`, `/manager/reports` | Có | Có | Xuất CSV (`200`, 1.893 bytes) & XLSX (`200`, 6.401 bytes) | Yêu cầu AAL2 khi xuất file | **PASS** |
-| Quản lý nhân sự | `/admin/users` | Có | Có (`GET /admin/users`) | Tạo tài khoản mới (`POST /admin/users`) & xác minh tồn tại sau reload | Chỉ Admin + AAL2 (+ reauth ≤5p khi ghi) | **PASS** |
+| Quản lý nhân sự | `/admin/users` | Có | Có (`GET /admin/users`) | Tạo tài khoản mới (`POST /admin/users`) & xác minh tồn tại sau reload | Chỉ Admin + AAL2; xóa có hộp thoại xác nhận | **PASS** |
 | Quản lý lương (Admin) | `/admin/payroll` | Có | Có | Xem kỳ lương, hợp đồng, cảnh báo `legal_params` | Chỉ Admin | **PASS** |
 | Phiếu lương cá nhân | `/staff/payslips` | Có | Có (không còn treo loading khi 403) | Xem phiếu lương, nút Thử lại khi lỗi | Staff (Manager nhận thông báo rõ ràng) | **PASS** |
 | Quản lý thực đơn | `/manager/menu` | Có | Có (75 món, 10 danh mục) | Xem & quản lý danh mục/món | Manager/Admin | **PASS** |

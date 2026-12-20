@@ -5,6 +5,7 @@ import { Alert } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { ConfirmDeleteDialog } from '../components/ui/ConfirmDeleteDialog';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import {
@@ -62,6 +63,7 @@ export default function StaffShiftsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [realtimeNotice, setRealtimeNotice] = useState<string | null>(null);
+  const [deleteAvailabilityTarget, setDeleteAvailabilityTarget] = useState<AvailabilityRecord | null>(null);
 
   // Form xin nghỉ
   const [leaveKind, setLeaveKind] = useState<LeaveKind>('annual');
@@ -247,6 +249,21 @@ export default function StaffShiftsPage() {
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không lưu được giờ rảnh.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteAvailability() {
+    if (!deleteAvailabilityTarget) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await client.deleteAvailability(deleteAvailabilityTarget.id);
+      setDeleteAvailabilityTarget(null);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không xóa được giờ rảnh.');
     } finally {
       setBusy(false);
     }
@@ -572,7 +589,7 @@ export default function StaffShiftsPage() {
                   <button
                     type="button"
                     className="cursor-pointer text-destructive hover:underline"
-                    onClick={() => void client.deleteAvailability(a.id).then(loadAll)}
+                    onClick={() => setDeleteAvailabilityTarget(a)}
                   >
                     Xóa
                   </button>
@@ -582,6 +599,14 @@ export default function StaffShiftsPage() {
           )}
         </CardContent>
       </Card>
+      <ConfirmDeleteDialog
+        open={deleteAvailabilityTarget !== null}
+        title="Xóa khung giờ rảnh"
+        description="Bạn có chắc muốn xóa khung giờ rảnh này? Hành động này không thể hoàn tác."
+        busy={busy}
+        onCancel={() => setDeleteAvailabilityTarget(null)}
+        onConfirm={() => void handleDeleteAvailability()}
+      />
     </div>
   );
 }

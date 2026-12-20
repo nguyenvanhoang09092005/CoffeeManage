@@ -56,18 +56,6 @@ export function createApiPayrollClient(supabase: SupabaseClient, apiUrl: string)
     async listPeriodPayslips(periodId) {
       return (await call<{ payslips: Payslip[] }>('GET', `/payroll/periods/${periodId}/payslips`)).payslips;
     },
-    async reauthenticate(password, totpCode) {
-      const { data: userData } = await supabase.auth.getUser();
-      const email = userData.user?.email;
-      if (!email) throw new Error('Không xác định được tài khoản.');
-      const { error: pwErr } = await supabase.auth.signInWithPassword({ email, password });
-      if (pwErr) throw new Error('Mật khẩu không đúng.');
-      const { data: factors, error: fErr } = await supabase.auth.mfa.listFactors();
-      const factorId = factors?.totp.find((f) => f.status === 'verified')?.id;
-      if (fErr || !factorId) throw new Error('Chưa bật MFA TOTP.');
-      const { error: vErr } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: totpCode });
-      if (vErr) throw new Error('Mã TOTP không đúng.');
-    },
     async approvePeriod(periodId) {
       return (await call<{ period: PayrollPeriod }>('POST', `/payroll/periods/${periodId}/approve`, {})).period;
     },

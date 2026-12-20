@@ -213,4 +213,36 @@ describe('AdminUsersPage & AdminBranchesPage', () => {
       );
     });
   });
+
+  it('requires explicit cancel or confirm before deleting a branch', async () => {
+    const deleteBranch = vi.fn(async () => undefined);
+    const client: AdminUsersClient = {
+      listBranches: vi.fn(async () => sampleBranches),
+      createBranch: vi.fn(),
+      updateBranch: vi.fn(),
+      deleteBranch,
+      listUsers: vi.fn(async () => []),
+      createUser: vi.fn(),
+      updateUserAccess: vi.fn(),
+    };
+
+    render(
+      <MemoryRouter>
+        <AdminUsersProvider client={client}>
+          <AdminBranchesPage />
+        </AdminUsersProvider>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Chi nhánh Quận 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Hành động này không thể hoàn tác');
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    expect(deleteBranch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa' }));
+    const deleteButtons = screen.getAllByRole('button', { name: 'Xóa' });
+    fireEvent.click(deleteButtons[deleteButtons.length - 1]!);
+    await waitFor(() => expect(deleteBranch).toHaveBeenCalledWith(sampleBranches[0]!.id));
+  });
 });

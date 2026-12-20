@@ -17,14 +17,14 @@ describe('P3 operations utilities', () => {
     expect(buildCloudinaryMenuUrl('', 320)).toBeNull();
   });
 
-  it('validates menu image file format and 2MB size limit', () => {
+  it('validates menu image file format and 20MB size limit', () => {
     const validFile = new File([new Uint8Array(1024)], 'latte.webp', { type: 'image/webp' });
     expect(validateMenuImageFile(validFile)).toEqual({ ok: true, format: 'webp', size: 1024 });
 
     const svgFile = new File(['<svg></svg>'], 'icon.svg', { type: 'image/svg+xml' });
     expect(validateMenuImageFile(svgFile).ok).toBe(false);
 
-    const largeFile = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'huge.png', {
+    const largeFile = new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'huge.png', {
       type: 'image/png',
     });
     expect(validateMenuImageFile(largeFile).ok).toBe(false);

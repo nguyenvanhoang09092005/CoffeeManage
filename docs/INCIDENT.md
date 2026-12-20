@@ -54,7 +54,7 @@
 ---
 
 ## 3. Quy trình thu hồi quyền khi nhân viên nghỉ việc (Offboarding Checklist)
-1. Admin đăng nhập với MFA (`aal2`) + xác thực lại mật khẩu (≤ 5 phút).
+1. Admin đăng nhập với MFA (`aal2`).
 2. Thực hiện thu hồi quyền qua `PATCH /admin/users/:id` (`{ "is_active": false }`) hoặc RPC `public.offboard_employee(user_id, reason)`:
    - [x] Đặt `profiles.is_active = false` và ghi nhận `profiles.offboarded_at`.
    - [x] Thu hồi toàn bộ thiết bị chấm công (`devices.status = 'revoked'`, ghi `revoked_at`).

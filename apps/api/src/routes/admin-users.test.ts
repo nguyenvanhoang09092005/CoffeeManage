@@ -161,7 +161,7 @@ describe('Admin user routes (/admin/users)', () => {
         aal: 'aal2',
         passwordAuthAt: fresh,
       },
-      'admin-stale-reauth': {
+      'admin-stale-password': {
         id: ADMIN_ID,
         role: 'admin',
         branchId: BRANCH_1,
@@ -326,17 +326,16 @@ describe('Admin user routes (/admin/users)', () => {
     expect(updateUserAccess).not.toHaveBeenCalled();
   });
 
-  it('returns 403 REAUTH_REQUIRED when admin aal2 password auth is older than 5 minutes or absent', async () => {
-    const { app, createUser, updateUserAccess, logChunks } = setupApp(10, true);
+  it('allows admin AAL2 writes when password auth is older than 5 minutes or absent', async () => {
+    const { app, createUser, updateUserAccess } = setupApp(10);
 
     const stalePost = await app.inject({
       method: 'POST',
       url: '/admin/users',
-      headers: { authorization: 'Bearer admin-stale-reauth' },
+      headers: { authorization: 'Bearer admin-stale-password' },
       payload: validCreatePayload,
     });
-    expect(stalePost.statusCode).toBe(403);
-    expect(stalePost.json().error.code).toBe('REAUTH_REQUIRED');
+    expect(stalePost.statusCode).toBe(201);
 
     const noAmrPatch = await app.inject({
       method: 'PATCH',
@@ -344,12 +343,10 @@ describe('Admin user routes (/admin/users)', () => {
       headers: { authorization: 'Bearer admin-no-password-amr' },
       payload: { role: 'manager' },
     });
-    expect(noAmrPatch.statusCode).toBe(403);
-    expect(noAmrPatch.json().error.code).toBe('REAUTH_REQUIRED');
+    expect(noAmrPatch.statusCode).toBe(200);
 
-    expect(createUser).not.toHaveBeenCalled();
-    expect(updateUserAccess).not.toHaveBeenCalled();
-    expect(logChunks.join('')).toContain('REAUTH_REQUIRED');
+    expect(createUser).toHaveBeenCalledTimes(1);
+    expect(updateUserAccess).toHaveBeenCalledTimes(1);
   });
 
   it('returns 403 ACCOUNT_INACTIVE when admin account is deactivated even with aal2', async () => {
@@ -390,7 +387,7 @@ describe('Admin user routes (/admin/users)', () => {
     expect(createUser).not.toHaveBeenCalled();
   });
 
-  it('creates user and records audit when admin has aal2 and recent reauth', async () => {
+  it('creates user and records audit when admin has aal2', async () => {
     const { app, audits, createUser } = setupApp();
 
     const res = await app.inject({
@@ -417,7 +414,7 @@ describe('Admin user routes (/admin/users)', () => {
     expect(audits[0]?.actor).toBe(ADMIN_ID);
   });
 
-  it('updates role/branch/is_active and records audit when admin has aal2 and recent reauth', async () => {
+  it('updates role/branch/is_active and records audit when admin has aal2', async () => {
     const { app, audits, updateUserAccess } = setupApp();
 
     const res = await app.inject({

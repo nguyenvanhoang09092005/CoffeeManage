@@ -48,7 +48,6 @@ function createClient(overrides: Partial<PayrollClient> = {}): PayrollClient {
     createPeriod: vi.fn(async () => PERIOD),
     calculatePeriod: vi.fn(async () => [SLIP]),
     listPeriodPayslips: vi.fn(async () => [SLIP]),
-    reauthenticate: vi.fn(async () => {}),
     approvePeriod: vi.fn(async () => ({ ...PERIOD, status: 'approved' as const })),
     lockPeriod: vi.fn(async () => ({ ...PERIOD, status: 'locked' as const })),
     ...overrides,
@@ -88,7 +87,7 @@ describe('StaffPayslipsPage', () => {
 });
 
 describe('AdminPayrollPage', () => {
-  it('requires password + TOTP re-authentication before approving a reviewed period', async () => {
+  it('approves a reviewed period without password or TOTP re-authentication', async () => {
     const client = createClient();
     render(
       <PayrollProvider client={client}>
@@ -98,14 +97,9 @@ describe('AdminPayrollPage', () => {
     expect(await screen.findByText(/2026-10 · CN1/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Duyệt kỳ 2026-10' }));
-    expect(client.approvePeriod).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'Secret#Pass123' } });
-    fireEvent.change(screen.getByLabelText('Mã TOTP'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
-
-    await waitFor(() => expect(client.reauthenticate).toHaveBeenCalledWith('Secret#Pass123', '123456'));
     await waitFor(() => expect(client.approvePeriod).toHaveBeenCalledWith('p1'));
+    expect(screen.queryByLabelText('Mật khẩu')).toBeNull();
+    expect(screen.queryByLabelText('Mã TOTP')).toBeNull();
   });
 
   it('AUD-003: renders unverified legal params warning banner when legal_params_unverified > 0', async () => {

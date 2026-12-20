@@ -198,8 +198,6 @@ function csvCell(value: unknown): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
-const REAUTH_MAX_AGE_SECONDS = 5 * 60;
-const CLOCK_SKEW_SECONDS = 60;
 const DEFAULT_LOCKOUT_THRESHOLD = 5;
 const DEFAULT_LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 
@@ -215,12 +213,6 @@ function extractBearerToken(headerValue: string | undefined): string | null {
   if (!headerValue) return null;
   const match = /^Bearer\s+(.+)$/i.exec(headerValue.trim());
   return match?.[1]?.trim() || null;
-}
-
-function isRecentPasswordAuth(passwordAuthAt: number | null, nowSec: number): boolean {
-  if (passwordAuthAt === null) return false;
-  if (passwordAuthAt > nowSec + CLOCK_SKEW_SECONDS) return false;
-  return nowSec - passwordAuthAt <= REAUTH_MAX_AGE_SECONDS;
 }
 
 function handleDomainError(reply: FastifyReply, err: unknown): boolean {
@@ -321,7 +313,7 @@ export function registerAdminUserRoutes(
   async function verifyAccess(
     request: FastifyRequest,
     reply: FastifyReply,
-    options: { allowManager?: boolean; requireRecentReauth: boolean },
+    options: { allowManager?: boolean },
   ): Promise<void> {
     const nowMs = Date.now();
     const ipKey = getLockoutKey(request, null);
@@ -390,22 +382,6 @@ export function registerAdminUserRoutes(
       return;
     }
 
-    if (options.requireRecentReauth) {
-      const nowSec = Math.floor(nowMs / 1000);
-      if (!isRecentPasswordAuth(actor.passwordAuthAt, nowSec)) {
-        recordAuthFailure(actorKey, nowMs);
-        denyAuth(
-          request,
-          reply,
-          403,
-          'REAUTH_REQUIRED',
-          'Recent password verification (within 5 minutes) is required for this operation',
-          actor,
-        );
-        return;
-      }
-    }
-
     clearAuthFailures(ipKey);
     if (actor.role === 'admin') {
       clearAuthFailures(actorKey);
@@ -417,21 +393,21 @@ export function registerAdminUserRoutes(
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<void> {
-    await verifyAccess(request, reply, { allowManager: false, requireRecentReauth: true });
+    await verifyAccess(request, reply, { allowManager: false });
   }
 
   async function requireManagerOrAdminAal2Write(
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<void> {
-    await verifyAccess(request, reply, { allowManager: true, requireRecentReauth: true });
+    await verifyAccess(request, reply, { allowManager: true });
   }
 
   async function requireManagerOrAdminAal2Read(
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<void> {
-    await verifyAccess(request, reply, { allowManager: true, requireRecentReauth: false });
+    await verifyAccess(request, reply, { allowManager: true });
   }
 
   const strictRateLimit = {

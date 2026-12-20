@@ -3,7 +3,7 @@ const UPLOAD_MARKER = '/image/upload/';
 
 export const ALLOWED_MENU_IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'webp'] as const;
 export type AllowedMenuImageFormat = (typeof ALLOWED_MENU_IMAGE_FORMATS)[number];
-export const MAX_MENU_IMAGE_BYTES = 2 * 1024 * 1024;
+export const MAX_MENU_IMAGE_BYTES = 20 * 1024 * 1024;
 
 export function buildCloudinaryMenuUrl(
   rawUrl: string | null | undefined,
@@ -53,7 +53,7 @@ export function validateMenuImageFile(file: File): ImageValidationResult {
     return { ok: false, message: 'Tệp ảnh rỗng.' };
   }
   if (file.size > MAX_MENU_IMAGE_BYTES) {
-    return { ok: false, message: 'Ảnh vượt quá giới hạn 2 MB.' };
+    return { ok: false, message: 'Ảnh vượt quá giới hạn 20 MB.' };
   }
   const byMime = MIME_TO_FORMAT[file.type.toLowerCase()];
   const ext = file.name.split('.').pop()?.toLowerCase();

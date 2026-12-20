@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { ConfirmDeleteDialog } from '../components/ui/ConfirmDeleteDialog';
 import { Input } from '../components/ui/input';
 import {
   BranchFormSchema,
@@ -33,6 +34,7 @@ export default function AdminBranchesPage() {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<BranchChoice | null>(null);
 
   // Create/Edit form state
   const [showForm, setShowForm] = useState(false);
@@ -194,20 +196,16 @@ export default function AdminBranchesPage() {
     }
   }
 
-  async function handleDelete(branch: BranchChoice) {
-    if (
-      !window.confirm(
-        `Xóa chi nhánh "${branch.name}"? Chỉ xóa được nếu chi nhánh chưa có nhân viên, đơn hàng hoặc dữ liệu vận hành.`,
-      )
-    ) {
-      return;
-    }
+  async function handleDelete() {
+    const branch = deleteTarget;
+    if (!branch) return;
     setBusy(true);
     setError(null);
     setFeedback(null);
     try {
       await client.deleteBranch?.(branch.id);
       setFeedback(`Đã xóa chi nhánh "${branch.name}".`);
+      setDeleteTarget(null);
       await loadBranches();
     } catch (err) {
       setError(translateAdminUserError(err));
@@ -428,7 +426,7 @@ export default function AdminBranchesPage() {
                         variant="ghost"
                         className="text-destructive"
                         disabled={busy}
-                        onClick={() => void handleDelete(b)}
+                        onClick={() => setDeleteTarget(b)}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" /> Xóa
                       </Button>
@@ -440,6 +438,18 @@ export default function AdminBranchesPage() {
           )}
         </CardContent>
       </Card>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        title="Xóa chi nhánh"
+        description={
+          deleteTarget
+            ? `Xóa chi nhánh "${deleteTarget.name}"? Chỉ xóa được nếu chi nhánh chưa có nhân viên, đơn hàng hoặc dữ liệu vận hành. Hành động này không thể hoàn tác.`
+            : undefined
+        }
+        busy={busy}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleDelete()}
+      />
     </section>
   );
 }

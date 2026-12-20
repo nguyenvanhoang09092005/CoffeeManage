@@ -62,8 +62,6 @@ export interface PayrollClient {
   createPeriod(input: CreatePeriodInput): Promise<PayrollPeriod>;
   calculatePeriod(periodId: string): Promise<Payslip[]>;
   listPeriodPayslips(periodId: string): Promise<Payslip[]>;
-  /** Nhập lại mật khẩu + TOTP để có phiên aal2 với amr.password mới (≤5 phút). */
-  reauthenticate(password: string, totpCode: string): Promise<void>;
   approvePeriod(periodId: string): Promise<PayrollPeriod>;
   lockPeriod(periodId: string): Promise<PayrollPeriod>;
 }

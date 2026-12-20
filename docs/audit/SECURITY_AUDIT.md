@@ -7,7 +7,7 @@
 - **CSP & Security Headers:** Helmet bật CSP chặt (`default-src 'none'`, `frame-ancestors 'none'`), HSTS, rate-limit toàn cục và riêng từng nhóm route; ESLint cấm `dangerouslySetInnerHTML`.
 - **Admin Users API (`/admin/users`):**
   - `GET /admin/users`: bắt buộc `admin` + `aal2` + `isActive`.
-  - `POST /admin/users` & `PATCH /admin/users/:id`: bắt buộc `admin` + `aal2` + xác thực mật khẩu gần đây (`≤ 5 phút`) + khóa tạm 15 phút sau 5 lần sai (`429 ACCOUNT_TEMP_LOCKED`) + chặn tự khóa/tự hạ quyền (`SELF_LOCKOUT_FORBIDDEN`).
+  - `POST /admin/users` & `PATCH /admin/users/:id`: bắt buộc `admin` + `aal2` + khóa tạm 15 phút sau 5 lần sai (`429 ACCOUNT_TEMP_LOCKED`) + chặn tự khóa/tự hạ quyền (`SELF_LOCKOUT_FORBIDDEN`).
   - `failureTracker` đã được giới hạn kích thước (cap 5000 + prune entry hết hạn) để chống memory exhaustion.
 - **Defense-in-depth Reports API:** `createUserScopedClient` đã chuyển sang dùng `SUPABASE_ANON_KEY` thay vì `SUPABASE_SERVICE_ROLE_KEY`.
 - **Thanh toán & Kho:** `record_payment` đã thu hồi quyền `authenticated`; thanh toán nguyên tử qua `pay_and_complete_order` + khóa ca két `FOR SHARE`.

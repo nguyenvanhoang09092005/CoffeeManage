@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 export const MENU_IMAGE_ALLOWED_FORMATS = ['jpg', 'jpeg', 'png', 'webp'] as const;
 export type MenuImageFormat = (typeof MENU_IMAGE_ALLOWED_FORMATS)[number];
-export const MENU_IMAGE_MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+export const MENU_IMAGE_MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
 export interface CloudinaryConfig {
   cloudName: string;

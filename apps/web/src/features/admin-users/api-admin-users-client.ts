@@ -318,12 +318,6 @@ export function translateAdminUserError(err: unknown): string {
     switch (err.code) {
       case 'MFA_AAL2_REQUIRED':
         return 'Cần xác thực 2 bước (MFA / AAL2) để truy cập chức năng quản trị.';
-      case 'REAUTH_REQUIRED':
-        return 'Thao tác nhạy cảm yêu cầu đăng nhập lại bằng mật khẩu trong vòng 5 phút gần đây. Vui lòng đăng xuất và đăng nhập lại.';
-      case 'ADMIN_ROLE_PASSWORD_REQUIRED':
-        return 'Vui lòng nhập lại mật khẩu hiện tại của bạn để cấp quyền Quản trị viên.';
-      case 'REAUTH_PASSWORD_INVALID':
-        return 'Mật khẩu xác nhận không chính xác.';
       case 'SELF_LOCKOUT_FORBIDDEN':
         return 'Bạn không thể tự hạ quyền, tạm dừng, khóa hoặc xóa tài khoản của chính mình.';
       case 'LAST_ADMIN_FORBIDDEN':

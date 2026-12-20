@@ -25,7 +25,7 @@ const PAYSLIP_STAFF_B = '75000000-0000-0000-0000-000000000002';
 
 function makeActors(nowSec: number): Record<string, AuthActor> {
   return {
-    'admin-reauth': {
+    'admin-aal2': {
       id: '00000000-0000-0000-0000-0000000000a1',
       role: 'admin',
       branchId: BRANCH_1,
@@ -340,7 +340,7 @@ describe('payroll API routes & security isolation', () => {
     return { app, ...fake };
   }
 
-  it('enforces workflow draft -> reviewed (manager) -> approved (admin+aal2+reauth) -> locked and blocks locked edits', async () => {
+  it('enforces workflow draft -> reviewed (manager) -> approved (admin+aal2) -> locked and blocks locked edits', async () => {
     const { app, auditEvents } = setup();
 
     // Manager reviews hours without seeing any salary money
@@ -374,30 +374,21 @@ describe('payroll API routes & security isolation', () => {
     expect(aal1Res.statusCode).toBe(403);
     expect(aal1Res.json().error.code).toBe('MFA_AAL2_REQUIRED');
 
-    // Admin with stale password auth (>5m) cannot approve
+    // Admin with stale password auth (>5m) can approve after a valid AAL2 session
     const staleRes = await app.inject({
       method: 'POST',
       url: `/payroll/periods/${PERIOD_1}/approve`,
       headers: { authorization: 'Bearer admin-stale-pw' },
       payload: {},
     });
-    expect(staleRes.statusCode).toBe(403);
-    expect(staleRes.json().error.code).toBe('REAUTH_REQUIRED');
+    expect(staleRes.statusCode).toBe(200);
+    expect(staleRes.json().period.status).toBe('approved');
 
-    // Admin with AAL2 + recent password auth approves and locks
-    const approveRes = await app.inject({
-      method: 'POST',
-      url: `/payroll/periods/${PERIOD_1}/approve`,
-      headers: { authorization: 'Bearer admin-reauth' },
-      payload: { note: 'Đã kiểm tra bảng lương' },
-    });
-    expect(approveRes.statusCode).toBe(200);
-    expect(approveRes.json().period.status).toBe('approved');
-
+    // The same AAL2 session can lock without another password check
     const lockRes = await app.inject({
       method: 'POST',
       url: `/payroll/periods/${PERIOD_1}/lock`,
-      headers: { authorization: 'Bearer admin-reauth' },
+      headers: { authorization: 'Bearer admin-stale-pw' },
     });
     expect(lockRes.statusCode).toBe(200);
     expect(lockRes.json().period.status).toBe('locked');
@@ -406,7 +397,7 @@ describe('payroll API routes & security isolation', () => {
     const calcLocked = await app.inject({
       method: 'POST',
       url: `/payroll/periods/${PERIOD_1}/calculate`,
-      headers: { authorization: 'Bearer admin-reauth' },
+      headers: { authorization: 'Bearer admin-stale-pw' },
     });
     expect(calcLocked.statusCode).toBe(409);
     expect(calcLocked.json().error.code).toBe('PERIOD_LOCKED');

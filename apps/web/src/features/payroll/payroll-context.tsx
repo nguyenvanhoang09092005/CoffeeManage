@@ -14,7 +14,6 @@ function createFallbackPayrollClient(): PayrollClient {
     createPeriod: unavailable,
     calculatePeriod: unavailable,
     listPeriodPayslips: async () => [],
-    reauthenticate: unavailable,
     approvePeriod: unavailable,
     lockPeriod: unavailable,
   };
