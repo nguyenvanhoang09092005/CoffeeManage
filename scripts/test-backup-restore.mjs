@@ -38,6 +38,13 @@ function createPgRunner() {
           maxBuffer: 64 * 1024 * 1024,
         });
       },
+      runSqlFile(dbName, filePath) {
+        const url = dbName === 'postgres' ? databaseUrl : buildTestDatabaseUrl(databaseUrl, dbName);
+        return spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-f', filePath], {
+          encoding: 'utf8',
+          maxBuffer: 64 * 1024 * 1024,
+        });
+      },
       dumpSql(dbName) {
         const url = buildTestDatabaseUrl(databaseUrl, dbName);
         return spawnSync('pg_dump', ['--no-owner', '--no-privileges', url], {
@@ -73,12 +80,13 @@ function createPgRunner() {
 
 function assertOk(res, step) {
   if (res.error || res.status !== 0) {
-    const detail = (res.error?.message || res.stderr || res.stdout || 'unknown error').trim();
+    const parts = [res.stderr?.trim(), res.error?.message?.trim(), res.stdout?.trim()].filter(Boolean);
+    const detail = parts.join('\n') || 'unknown error';
     console.error(`[test:backup-restore] FAILED at ${step}:`);
     console.error(detail);
     if (process.env.GITHUB_ACTIONS === 'true') {
-      const firstLine = detail.split(/\r?\n/).slice(0, 6).join(' | ');
-      console.error(`::error::[test:backup-restore] FAILED at ${step}: ${firstLine}`);
+      const summary = detail.split(/\r?\n/).slice(0, 6).join(' | ');
+      console.error(`::error::[test:backup-restore] FAILED at ${step}: ${summary}`);
     }
     process.exit(1);
   }
@@ -167,7 +175,12 @@ try {
     throw new Error('Decrypted backup payload does not match original pg_dump output');
   }
 
-  assertOk(runner.runSql(restoreDb, recovered), 'restore into temp DB');
+  const restoreFile = join(workDir, 'restore.sql');
+  writeFileSync(restoreFile, recovered, 'utf8');
+  const restoreRes = runner.runSqlFile
+    ? runner.runSqlFile(restoreDb, restoreFile)
+    : runner.runSql(restoreDb, recovered);
+  assertOk(restoreRes, 'restore into temp DB');
 
   // Verify RLS table count and sentinel row match between source and restored DB
   const verifySql = `
