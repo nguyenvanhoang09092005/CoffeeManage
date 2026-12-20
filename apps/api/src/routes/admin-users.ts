@@ -479,6 +479,13 @@ export function registerAdminUserRoutes(
       const includeSensitive = parsedQuery.success && parsedQuery.data.include_sensitive === 'true';
       const res = await deps.adminUserService.listUsers(actor, { page: 1, page_size: 100 });
       const list = Array.isArray(res) ? res : res.users;
+      if (!deps.adminUserService.writeUserExportAudit) {
+        return reply.status(503).send({ error: { code: 'AUDIT_UNAVAILABLE', message: 'Export audit is not configured' } });
+      }
+      const total = Array.isArray(res) ? list.length : res.total;
+      await deps.adminUserService.writeUserExportAudit(actor, {
+        row_count: list.length, include_sensitive: includeSensitive, total, truncated: total > list.length,
+      });
       const headers = [
         'id',
         'full_name',

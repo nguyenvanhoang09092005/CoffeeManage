@@ -186,8 +186,36 @@ describe('Admin Users Lifecycle, RBAC, IDOR & Last-Admin Guard', () => {
       adminRateLimitMax: 50,
     });
     apps.push(app);
-    return { app, service, authVerifier };
+    return { app, service, authVerifier, actors };
   }
+
+  it('records employee CSV export metadata before returning CSV and fails closed on audit failure', async () => {
+    const writeUserExportAudit = vi.fn(async () => undefined);
+    const { app } = setup({ writeUserExportAudit });
+    const res = await app.inject({ method: 'GET', url: '/admin/users/export?include_sensitive=true', headers: { authorization: 'Bearer admin' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/csv');
+    expect(writeUserExportAudit).toHaveBeenCalledWith(expect.objectContaining({ id: ADMIN_ID }), { row_count: 1, include_sensitive: true, total: 1, truncated: false });
+    expect(JSON.stringify(writeUserExportAudit.mock.calls)).not.toContain('nv@quan.vn');
+    writeUserExportAudit.mockRejectedValueOnce(new Error('audit unavailable'));
+    const failed = await app.inject({ method: 'GET', url: '/admin/users/export', headers: { authorization: 'Bearer admin' } });
+    expect(failed.statusCode).toBe(500);
+    expect(failed.headers['content-type']).not.toContain('text/csv');
+  });
+
+  it('allows stale-session manager permitted writes while retaining branch, role and AAL2 guards', async () => {
+    const getTargetAccessMeta = vi.fn(async () => ({ id: OTHER_USER_ID, role: 'staff' as const, branch_id: BRANCH_1, created_by: MANAGER_ID }));
+    const { app, actors } = setup({ getTargetAccessMeta });
+    actors.manager!.passwordAuthAt = Math.floor(Date.now() / 1000) - 3600;
+    const headers = { authorization: 'Bearer manager' };
+    expect((await app.inject({ method: 'POST', url: '/admin/users', headers, payload: { email: 'fixture@example.invalid', full_name: 'Fixture', role: 'staff', branch_id: BRANCH_1 } })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'PATCH', url: `/admin/users/${OTHER_USER_ID}`, headers, payload: { job_title: 'Barista' } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'PATCH', url: `/admin/users/${OTHER_USER_ID}`, headers, payload: { role: 'admin' } })).statusCode).toBe(403);
+    getTargetAccessMeta.mockResolvedValueOnce({ id: OTHER_USER_ID, role: 'staff', branch_id: BRANCH_2, created_by: MANAGER_ID });
+    expect((await app.inject({ method: 'PATCH', url: `/admin/users/${OTHER_USER_ID}`, headers, payload: { job_title: 'Barista' } })).statusCode).toBe(403);
+    actors.manager!.aal = 'aal1';
+    expect((await app.inject({ method: 'PATCH', url: `/admin/users/${OTHER_USER_ID}`, headers, payload: { job_title: 'Barista' } })).statusCode).toBe(403);
+  });
 
   it('allows manager read-only list on own branch without CCCD/salary, blocks staff with 403', async () => {
     const { app } = setup();

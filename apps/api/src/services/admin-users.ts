@@ -234,6 +234,7 @@ export interface BulkImportResult {
 }
 
 export interface AdminUserService {
+  writeUserExportAudit?(actor: AuthActor, metadata: { row_count: number; include_sensitive: boolean; total: number; truncated: boolean }): Promise<void>;
   listUsers?(actor?: AuthActor, query?: ListUsersQuery): Promise<AdminUserListItem[] | ListUsersResult>;
   getUserDetail?(actor: AuthActor, userId: string): Promise<AdminUserDetail | null>;
   getTargetAccessMeta?(userId: string): Promise<{ id: string; role: AppRole; branch_id: string | null; created_by: string | null } | null>;
@@ -552,6 +553,9 @@ export function createAdminServicesFromClient(
   };
 
   const adminUserService: AdminUserService = {
+    async writeUserExportAudit(actor, metadata) {
+      await writeAudit({ actor: actor.id, actor_role: actor.role, source: 'service', action: 'ADMIN_EXPORT_USERS', entity: 'profiles', entity_id: 'export', old_data: null, new_data: metadata });
+    },
     async createUser(actor: AuthActor, input: CreateUserInput): Promise<CreatedUser> {
       const generated = !input.password;
       const effectivePassword = input.password ?? generateTemporaryPassword(18);

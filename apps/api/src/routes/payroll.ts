@@ -137,7 +137,7 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
     await verifyActiveActor(request, reply);
   }
 
-  async function requireManagerOrAdminAal2(
+  async function requireManagerOrAdminWithAdminAal2(
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<void> {
@@ -305,10 +305,10 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
     },
   );
 
-  // Manager (own branch) & Admin (aal2): Hours ONLY, zero VND amounts
+  // Manager (own branch, no AAL2 check here) & Admin (AAL2): hours only, zero VND amounts
   app.get(
     '/payroll/periods/:id/hours',
-    { config: rateLimitConfig, preHandler: requireManagerOrAdminAal2 },
+    { config: rateLimitConfig, preHandler: requireManagerOrAdminWithAdminAal2 },
     async (request, reply) => {
       const actor = actorMap.get(request)!;
       const params = IdParamsSchema.safeParse(request.params);
@@ -324,10 +324,10 @@ export function registerPayrollRoutes(app: FastifyInstance, deps: PayrollRouteDe
     },
   );
 
-  // Manager (own branch) & Admin (aal2): draft -> reviewed
+  // Manager (own branch, no AAL2 check here) & Admin (AAL2): draft -> reviewed
   app.post(
     '/payroll/periods/:id/review',
-    { config: rateLimitConfig, preHandler: requireManagerOrAdminAal2 },
+    { config: rateLimitConfig, preHandler: requireManagerOrAdminWithAdminAal2 },
     async (request, reply) => {
       const actor = actorMap.get(request)!;
       const params = IdParamsSchema.safeParse(request.params);
