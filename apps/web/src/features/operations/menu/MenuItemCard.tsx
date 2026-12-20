@@ -3,26 +3,10 @@ import { useState, type ChangeEvent } from 'react';
 import { Badge } from '../../../components/ui/badge';
 import { cn } from '../../../lib/utils';
 import { buildCloudinaryMenuUrl } from '../cloudinary-url';
-import { formatVnd } from '../format';
+import { formatVnd, getCategoryGradient } from '../format';
 import type { MenuItem } from '../types';
 
-const CATEGORY_GRADIENTS = [
-  'from-amber-900/15 via-amber-700/10 to-stone-900/10 dark:from-amber-500/20 dark:via-amber-900/20 dark:to-stone-900/40',
-  'from-emerald-900/15 via-teal-700/10 to-stone-900/10 dark:from-emerald-500/20 dark:via-teal-900/20 dark:to-stone-900/40',
-  'from-rose-900/15 via-orange-700/10 to-stone-900/10 dark:from-rose-500/20 dark:via-orange-900/20 dark:to-stone-900/40',
-  'from-sky-900/15 via-cyan-700/10 to-stone-900/10 dark:from-sky-500/20 dark:via-cyan-900/20 dark:to-stone-900/40',
-  'from-stone-800/15 via-amber-800/10 to-stone-900/10 dark:from-stone-600/25 dark:via-amber-900/20 dark:to-stone-900/40',
-  'from-orange-900/15 via-yellow-700/10 to-stone-900/10 dark:from-orange-500/20 dark:via-yellow-900/20 dark:to-stone-900/40',
-] as const;
-
-export function getCategoryGradient(category: string | null): string {
-  if (!category) return CATEGORY_GRADIENTS[0];
-  let hash = 0;
-  for (let i = 0; i < category.length; i += 1) {
-    hash = (hash * 31 + category.charCodeAt(i)) >>> 0;
-  }
-  return CATEGORY_GRADIENTS[hash % CATEGORY_GRADIENTS.length] ?? CATEGORY_GRADIENTS[0];
-}
+export { getCategoryGradient };
 
 export interface MenuItemCardProps {
   item: MenuItem;

@@ -31,6 +31,8 @@ export interface MenuItem {
   isActive: boolean;
 }
 
+export type OrderItemStatus = 'new' | 'preparing' | 'ready' | 'served' | 'cancelled';
+
 export interface OrderItemRecord {
   id: string;
   orderId: string;
@@ -39,6 +41,9 @@ export interface OrderItemRecord {
   qty: number;
   unitPriceVnd: number;
   note: string | null;
+  status?: OrderItemStatus;
+  cancelReason?: string | null;
+  replacedByItemId?: string | null;
 }
 
 export interface OrderRecord {
@@ -47,6 +52,7 @@ export interface OrderRecord {
   branchId: string;
   tableLabel: string | null;
   status: OrderStatus;
+  version?: number;
   createdBy: string;
   totalVnd: number;
   voidReason: string | null;
@@ -184,6 +190,57 @@ export interface SaveInvoiceInput {
   errorMessage?: string | null;
 }
 
+export type EditOrderOperation =
+  | { op: 'add'; menuItemId: string; qty: number; note?: string }
+  | { op: 'update_qty'; orderItemId: string; qty: number; reason?: string }
+  | { op: 'update_note'; orderItemId: string; note: string }
+  | { op: 'remove'; orderItemId: string; reason?: string }
+  | {
+      op: 'replace';
+      orderItemId: string;
+      newMenuItemId: string;
+      qty: number;
+      note?: string;
+      reason?: string;
+    };
+
+export interface EditOrderInput {
+  orderId: string;
+  expectedVersion: number;
+  idempotencyKey: string;
+  tableLabel?: string;
+  operations: EditOrderOperation[];
+}
+
+export interface OrderEditDelta {
+  added: Array<{ id: string; menuItemId: string; qty: number; note: string | null; status: string }>;
+  cancelled: Array<{
+    id: string;
+    menuItemId: string;
+    qty?: number;
+    status?: string;
+    reason?: string | null;
+    replacedByItemId?: string;
+  }>;
+  updated: Array<{ id: string; qty?: number; note?: string | null; status?: string }>;
+}
+
+export interface EditOrderResult {
+  order: OrderRecord;
+  delta: OrderEditDelta;
+}
+
+export interface SetBranchKdsResult {
+  branchId: string;
+  kdsEnabled: boolean;
+  transitionedOrderCount: number;
+}
+
+export type BranchBroadcastEvent =
+  | { type: 'kds_setting_changed'; branchId: string; kdsEnabled: boolean; transitionedOrderCount: number }
+  | { type: 'menu_item_sold_out'; branchId: string; menuItemId: string; isActive: boolean }
+  | { type: 'order_edited'; branchId: string; orderId: string; delta: OrderEditDelta };
+
 export interface OperationsClient {
   listMenuCategories(branchId: string): Promise<MenuCategory[]>;
   createMenuCategory(input: CreateMenuCategoryInput): Promise<MenuCategory>;
@@ -191,14 +248,27 @@ export interface OperationsClient {
   listMenuItems(branchId: string, includeInactive?: boolean): Promise<MenuItem[]>;
   createMenuItem(input: CreateMenuItemInput): Promise<MenuItem>;
   updateMenuItem(id: string, patch: UpdateMenuItemInput): Promise<MenuItem>;
+  toggleMenuItemSoldOut?(id: string, isActive: boolean): Promise<MenuItem>;
   uploadMenuImage(file: File, branchId: string): Promise<string>;
   submitOrder(input: SubmitOrderInput): Promise<OrderRecord>;
+  editOrder?(input: EditOrderInput): Promise<EditOrderResult>;
   listOrders(branchId: string, statuses?: OrderStatus[]): Promise<OrderRecord[]>;
   advanceOrder(orderId: string, to: OrderStatus, reason?: string): Promise<OrderRecord>;
+  getBranchKdsEnabled?(branchId: string): Promise<boolean>;
+  setBranchKdsEnabled?(
+    branchId: string,
+    enabled: boolean,
+    completeActiveKds?: boolean,
+  ): Promise<SetBranchKdsResult>;
   subscribeBranchOrders(
     branchId: string,
     onChange: (event: OrderRealtimeEvent) => void,
   ): () => void;
+  subscribeBranchBroadcast?(
+    branchId: string,
+    onEvent: (event: BranchBroadcastEvent) => void,
+  ): () => void;
+  broadcastBranchEvent?(branchId: string, event: BranchBroadcastEvent): Promise<void>;
   payAndCompleteOrder(input: PayAndCompleteOrderInput): Promise<PayAndCompleteOrderResult>;
   listPayments(branchId: string): Promise<PaymentRecord[]>;
   getActiveCashShift(branchId: string): Promise<CashShiftRecord | null>;

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CheckCircle2, Flame, XCircle } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, CheckCircle2, Flame, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../auth/auth-context';
 import { PosNavTabs } from '../components/PosNavTabs';
 import { Alert, AlertDescription } from '../components/ui/alert';
@@ -12,12 +13,14 @@ import { PageContainer } from '../layouts/PageLayout';
 import {
   formatShortTime,
   formatVnd,
+  ORDER_ITEM_STATUS_LABELS,
   ORDER_STATUS_LABELS,
   shortOrderCode,
 } from '../features/operations/format';
 import { useOperations } from '../features/operations/operations-context';
 import { mergeOrderEvent, mergeOrdersByUpdatedAt } from '../features/operations/order-merge';
-import type { OrderRecord, OrderStatus } from '../features/operations/types';
+import type { BranchBroadcastEvent, OrderRecord, OrderStatus } from '../features/operations/types';
+import { useBranchKdsSetting } from '../features/operations/use-branch-kds';
 import { useRealtimeDomain, useRealtimeManager } from '../realtime/RealtimeProvider';
 
 const KDS_STATUSES: OrderStatus[] = ['sent', 'preparing', 'ready'];
@@ -77,9 +80,12 @@ export default function KdsPage() {
   const realtimeManager = useRealtimeManager();
   const branchId = state.profile?.branchId ?? '';
   const isManagerUp = state.profile?.role === 'manager' || state.profile?.role === 'admin';
+  const { kdsEnabled, setKdsEnabled, isUpdating: isUpdatingKds } = useBranchKdsSetting(branchId);
 
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [chimeCount, setChimeCount] = useState(0);
+  const [deltaAddedItemIds, setDeltaAddedItemIds] = useState<Set<string>>(() => new Set());
+  const [cancelAlerts, setCancelAlerts] = useState<Array<{ id: string; text: string }>>([]);
   const [voidingOrderId, setVoidingOrderId] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -117,7 +123,40 @@ export default function KdsPage() {
   });
 
   // Centralized Realtime subscription (active when Supabase RealtimeManager is present)
-  useRealtimeDomain('ops', undefined, Boolean(branchId));
+  useRealtimeDomain('ops', undefined, Boolean(branchId) && kdsEnabled);
+
+  // Listen to branch Realtime Broadcast for order edit deltas & cancellation warnings
+  useEffect(() => {
+    if (!branchId || !client.subscribeBranchBroadcast) return;
+    return client.subscribeBranchBroadcast(branchId, (event: BranchBroadcastEvent) => {
+      if (event.type === 'order_edited' && event.branchId === branchId) {
+        if (event.delta.added.length > 0) {
+          setDeltaAddedItemIds((prev) => {
+            const next = new Set(prev);
+            for (const a of event.delta.added) {
+              if (a.id) next.add(a.id);
+            }
+            return next;
+          });
+          if (soundEnabledRef.current) {
+            playOrderChime();
+          }
+        }
+        if (event.delta.cancelled.length > 0) {
+          const alerts = event.delta.cancelled
+            .filter((c) => c.reason)
+            .map((c) => ({
+              id: `${event.orderId}-${c.id}-${Date.now()}`,
+              text: `Đơn #${shortOrderCode(event.orderId)}: Hủy món (${c.reason})`,
+            }));
+          if (alerts.length > 0) {
+            setCancelAlerts((prev) => [...alerts, ...prev].slice(0, 5));
+          }
+        }
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    });
+  }, [branchId, client, queryClient, queryKey]);
 
   // Fallback for mock-client unit tests without a live Supabase RealtimeManager
   useEffect(() => {
@@ -201,7 +240,61 @@ export default function KdsPage() {
         </Alert>
       ) : null}
 
-      {!branchId || ordersQuery.isLoading ? (
+      {cancelAlerts.length > 0 ? (
+        <Alert variant="destructive" data-testid="kds-cancel-alert">
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>{cancelAlerts[0]?.text}</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setCancelAlerts((prev) => prev.slice(1))}
+            >
+              Đã hiểu
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {!kdsEnabled ? (
+        <Card data-testid="kds-disabled-notice">
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+            <Flame className="h-10 w-10 text-muted-foreground opacity-60" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-foreground">
+              Quy trình pha chế (KDS) đang TẮT
+            </h2>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Đơn hàng mới sẽ bỏ qua màn hình pha chế và chuyển thẳng sang trạng thái sẵn sàng phục
+              vụ / thu ngân.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              <Link
+                to="/staff/order"
+                className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary hover:opacity-90"
+              >
+                Về trang Đặt món
+              </Link>
+              <Link
+                to="/staff/cashier"
+                className="inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted"
+              >
+                Mở Thu ngân
+              </Link>
+              {isManagerUp && client.setBranchKdsEnabled ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isUpdatingKds}
+                  onClick={() => void setKdsEnabled({ enabled: true })}
+                >
+                  Bật lại KDS
+                </Button>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+      ) : !branchId || ordersQuery.isLoading ? (
         <p className="text-sm text-muted-foreground">Đang kết nối quầy pha chế...</p>
       ) : orders.length === 0 ? (
         <Card>
@@ -240,16 +333,52 @@ export default function KdsPage() {
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
                   <ul className="flex flex-col gap-2 text-base">
-                    {order.items.map((item) => (
-                      <li key={item.id} className="flex flex-col rounded-lg bg-muted/40 px-3 py-2">
-                        <span className="font-semibold">
-                          {item.qty}× {item.menuItemName ?? item.menuItemId.slice(0, 8)}
-                        </span>
-                        {item.note ? (
-                          <span className="text-sm font-medium text-accent">Ghi chú: {item.note}</span>
-                        ) : null}
-                      </li>
-                    ))}
+                    {order.items.map((item) => {
+                      const isCancelled = item.status === 'cancelled';
+                      const isDeltaNew =
+                        !isCancelled &&
+                        (deltaAddedItemIds.has(item.id) ||
+                          (order.status !== 'sent' && item.status === 'new'));
+                      return (
+                        <li
+                          key={item.id}
+                          className={`flex flex-col rounded-lg px-3 py-2 ${
+                            isCancelled
+                              ? 'border border-destructive/40 bg-destructive/10 opacity-80'
+                              : isDeltaNew
+                                ? 'border border-accent bg-accent/15'
+                                : 'bg-muted/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`font-semibold ${isCancelled ? 'line-through text-destructive' : ''}`}>
+                              {item.qty}× {item.menuItemName ?? item.menuItemId.slice(0, 8)}
+                            </span>
+                            {isDeltaNew ? (
+                              <Badge variant="accent" className="text-[11px]">
+                                Món mới thêm
+                              </Badge>
+                            ) : isCancelled ? (
+                              <Badge variant="destructive" className="text-[11px]">
+                                Đã hủy
+                              </Badge>
+                            ) : item.status ? (
+                              <Badge variant="outline" className="text-[11px]">
+                                {ORDER_ITEM_STATUS_LABELS[item.status]}
+                              </Badge>
+                            ) : null}
+                          </div>
+                          {item.note ? (
+                            <span className="text-sm font-medium text-accent">Ghi chú: {item.note}</span>
+                          ) : null}
+                          {isCancelled && item.cancelReason ? (
+                            <span className="text-xs font-semibold text-destructive">
+                              Lý do hủy: {item.cancelReason}
+                            </span>
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
 
                   <div className="flex flex-col gap-2 pt-1">

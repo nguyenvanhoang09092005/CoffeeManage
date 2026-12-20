@@ -1,16 +1,21 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validateMenuImageFile } from './cloudinary-url';
 import type {
+  BranchBroadcastEvent,
   CashShiftRecord,
   CashShiftStatus,
   CreateMenuCategoryInput,
   CreateMenuItemInput,
+  EditOrderInput,
+  EditOrderResult,
   InvoiceRecord,
   InvoiceStatus,
   MenuCategory,
   MenuItem,
   OperationsClient,
+  OrderEditDelta,
   OrderItemRecord,
+  OrderItemStatus,
   OrderRealtimeEvent,
   OrderRecord,
   OrderStatus,
@@ -20,6 +25,7 @@ import type {
   PayAndCompleteOrderInput,
   PayAndCompleteOrderResult,
   SaveInvoiceInput,
+  SetBranchKdsResult,
   SubmitOrderInput,
   UpdateMenuCategoryInput,
   UpdateMenuItemInput,
@@ -58,6 +64,9 @@ function mapOrderItem(row: Record<string, unknown>): OrderItemRecord {
     qty: Number(row.qty ?? 1),
     unitPriceVnd: Number(row.unit_price_vnd ?? 0),
     note: row.note ? String(row.note) : null,
+    status: (row.status ? String(row.status) : 'new') as OrderItemStatus,
+    cancelReason: row.cancel_reason ? String(row.cancel_reason) : null,
+    replacedByItemId: row.replaced_by_item_id ? String(row.replaced_by_item_id) : null,
   };
 }
 
@@ -72,7 +81,8 @@ function mapOrder(row: Record<string, unknown>, items: OrderItemRecord[] = []): 
     branchId: String(row.branch_id),
     tableLabel: row.table_label ? String(row.table_label) : null,
     status: String(row.status) as OrderStatus,
-    createdBy: String(row.created_by),
+    version: typeof row.version === 'number' ? row.version : Number(row.version ?? 1),
+    createdBy: String(row.created_by ?? ''),
     totalVnd: Number(row.total_vnd ?? 0),
     voidReason: row.void_reason ? String(row.void_reason) : null,
     voidedBy: row.voided_by ? String(row.voided_by) : null,
@@ -167,7 +177,7 @@ export function createSupabaseOperationsClient(
     const { data, error } = await client
       .from('orders')
       .select(
-        'id, client_key, branch_id, table_label, status, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, menu_items(name))',
+        'id, client_key, branch_id, table_label, status, version, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
       )
       .eq('id', orderId)
       .maybeSingle();
@@ -276,6 +286,15 @@ export function createSupabaseOperationsClient(
       return mapMenuItem(data as Record<string, unknown>);
     },
 
+    async toggleMenuItemSoldOut(id: string, isActive: boolean) {
+      const { data, error } = await client.rpc('toggle_menu_item_sold_out', {
+        p_menu_item_id: id,
+        p_is_active: isActive,
+      });
+      if (error || !data) throw new Error(error?.message ?? 'Không thể cập nhật trạng thái hết món.');
+      return mapMenuItem(data as Record<string, unknown>);
+    },
+
     async uploadMenuImage(file: File, branchId: string) {
       const validation = validateMenuImageFile(file);
       if (!validation.ok) {
@@ -353,14 +372,108 @@ export function createSupabaseOperationsClient(
       return full ?? mapOrder(row);
     },
 
+    async editOrder(input: EditOrderInput): Promise<EditOrderResult> {
+      const payloadOps = input.operations.map((op) => {
+        switch (op.op) {
+          case 'add':
+            return {
+              op: 'add',
+              menu_item_id: op.menuItemId,
+              qty: Math.trunc(op.qty),
+              ...(op.note ? { note: op.note.trim().slice(0, 200) } : {}),
+            };
+          case 'update_qty':
+            return {
+              op: 'update_qty',
+              order_item_id: op.orderItemId,
+              qty: Math.trunc(op.qty),
+              ...(op.reason ? { reason: op.reason.trim().slice(0, 200) } : {}),
+            };
+          case 'update_note':
+            return {
+              op: 'update_note',
+              order_item_id: op.orderItemId,
+              note: op.note.trim().slice(0, 200),
+            };
+          case 'remove':
+            return {
+              op: 'remove',
+              order_item_id: op.orderItemId,
+              ...(op.reason ? { reason: op.reason.trim().slice(0, 200) } : {}),
+            };
+          case 'replace':
+            return {
+              op: 'replace',
+              order_item_id: op.orderItemId,
+              new_menu_item_id: op.newMenuItemId,
+              qty: Math.trunc(op.qty),
+              ...(op.note ? { note: op.note.trim().slice(0, 200) } : {}),
+              ...(op.reason ? { reason: op.reason.trim().slice(0, 200) } : {}),
+            };
+        }
+      });
+
+      const { data, error } = await client.rpc('edit_order', {
+        p_order_id: input.orderId,
+        p_expected_version: input.expectedVersion,
+        p_idempotency_key: input.idempotencyKey,
+        p_table_label: input.tableLabel?.trim() || null,
+        p_operations: payloadOps,
+      });
+
+      if (error || !data) {
+        throw new Error(error?.message ?? 'Không thể cập nhật đơn hàng.');
+      }
+
+      const raw = data as Record<string, unknown>;
+      const rawOrder = (raw.order ?? raw) as Record<string, unknown>;
+      const rawDelta = (raw.delta ?? {}) as Record<string, unknown>;
+      const full = await loadOrderWithItems(String(rawOrder.id));
+
+      const delta: OrderEditDelta = {
+        added: Array.isArray(rawDelta.added)
+          ? (rawDelta.added as Array<Record<string, unknown>>).map((a) => ({
+              id: String(a.id ?? ''),
+              menuItemId: String(a.menu_item_id ?? ''),
+              qty: Number(a.qty ?? 1),
+              note: a.note ? String(a.note) : null,
+              status: String(a.status ?? 'new'),
+            }))
+          : [],
+        cancelled: Array.isArray(rawDelta.cancelled)
+          ? (rawDelta.cancelled as Array<Record<string, unknown>>).map((c) => ({
+              id: String(c.id ?? ''),
+              menuItemId: String(c.menu_item_id ?? ''),
+              qty: c.qty !== undefined ? Number(c.qty) : undefined,
+              status: c.status ? String(c.status) : undefined,
+              reason: c.reason ? String(c.reason) : null,
+              replacedByItemId: c.replaced_by_item_id ? String(c.replaced_by_item_id) : undefined,
+            }))
+          : [],
+        updated: Array.isArray(rawDelta.updated)
+          ? (rawDelta.updated as Array<Record<string, unknown>>).map((u) => ({
+              id: String(u.id ?? ''),
+              qty: u.qty !== undefined ? Number(u.qty) : undefined,
+              note: u.note !== undefined ? (u.note ? String(u.note) : null) : undefined,
+              status: u.status ? String(u.status) : undefined,
+            }))
+          : [],
+      };
+
+      return {
+        order: full ?? mapOrder(rawOrder),
+        delta,
+      };
+    },
+
     async listOrders(branchId: string, statuses?: OrderStatus[]) {
-      const kds = Boolean(statuses?.length && statuses.every(s=>['sent','preparing','ready'].includes(s)));
+      const kds = Boolean(statuses?.length && statuses.every((s) => ['sent', 'preparing', 'ready'].includes(s)));
       let query = client
         .from('orders')
         .select(
           kds
-            ? 'id,branch_id,table_label,status,total_vnd,created_at,updated_at,order_items(id,order_id,menu_item_id,qty,note,menu_items(name))'
-            : 'id, client_key, branch_id, table_label, status, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, menu_items(name))',
+            ? 'id,branch_id,table_label,status,version,total_vnd,created_at,updated_at,order_items(id,order_id,menu_item_id,qty,unit_price_vnd,note,status,cancel_reason,replaced_by_item_id,menu_items(name))'
+            : 'id, client_key, branch_id, table_label, status, version, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
         )
         .eq('branch_id', branchId)
         .order('created_at', { ascending: false })
@@ -373,6 +486,80 @@ export function createSupabaseOperationsClient(
       const { data, error } = await query;
       if (error) throw new Error(error.message);
       return (data ?? []).map((row) => mapOrder(row as unknown as Record<string, unknown>));
+    },
+
+    async getBranchKdsEnabled(branchId: string): Promise<boolean> {
+      const { data, error } = await client.rpc('get_branch_kds_enabled', {
+        p_branch_id: branchId,
+      });
+      if (error) {
+        // Fallback to direct branches select if RPC unavailable
+        const res = await client
+          .from('branches')
+          .select('kds_enabled')
+          .eq('id', branchId)
+          .maybeSingle();
+        if (res.error) return true;
+        return (res.data as { kds_enabled?: boolean } | null)?.kds_enabled !== false;
+      }
+      return data !== false;
+    },
+
+    async setBranchKdsEnabled(
+      branchId: string,
+      enabled: boolean,
+      completeActiveKds = true,
+    ): Promise<SetBranchKdsResult> {
+      const { data, error } = await client.rpc('set_branch_kds_enabled', {
+        p_branch_id: branchId,
+        p_enabled: enabled,
+        p_complete_active_kds: completeActiveKds,
+      });
+      if (error || !data) {
+        throw new Error(error?.message ?? 'Không thể cập nhật cài đặt KDS.');
+      }
+      const raw = data as Record<string, unknown>;
+      return {
+        branchId: String(raw.branch_id ?? branchId),
+        kdsEnabled: raw.kds_enabled !== false,
+        transitionedOrderCount: Number(raw.transitioned_order_count ?? 0),
+      };
+    },
+
+    subscribeBranchBroadcast(
+      branchId: string,
+      onEvent: (event: BranchBroadcastEvent) => void,
+    ) {
+      const channel = client
+        .channel(`pos-broadcast:${branchId}`, {
+          config: { broadcast: { self: false } },
+        })
+        .on('broadcast', { event: 'pos_event' }, (msg: { payload?: unknown }) => {
+          const payload = msg?.payload as BranchBroadcastEvent | undefined;
+          if (payload && typeof payload.type === 'string') {
+            onEvent(payload);
+          }
+        })
+        .subscribe();
+
+      return () => {
+        void client.removeChannel(channel);
+      };
+    },
+
+    async broadcastBranchEvent(branchId: string, event: BranchBroadcastEvent) {
+      const channel = client.channel(`pos-broadcast:${branchId}`);
+      try {
+        await channel.send({
+          type: 'broadcast',
+          event: 'pos_event',
+          payload: event,
+        });
+      } catch {
+        // Non-fatal: DB is source of truth; fallback refresh still syncs
+      } finally {
+        void client.removeChannel(channel);
+      }
     },
 
     async advanceOrder(orderId: string, to: OrderStatus, reason?: string) {

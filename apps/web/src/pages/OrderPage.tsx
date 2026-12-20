@@ -1,27 +1,54 @@
-import { useQuery } from '@tanstack/react-query';
-import { Minus, Plus, RefreshCw, Send, Trash2, WifiOff } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Ban,
+  CheckCircle2,
+  Flame,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Sparkles,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as z from 'zod/v4-mini';
 import { useAuth } from '../auth/auth-context';
-import { useRealtimeDomain } from '../realtime/RealtimeProvider';
 import { PosNavTabs } from '../components/PosNavTabs';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { useDebouncedValue } from '../hooks/use-debounced-value';
 import { PageContainer } from '../layouts/PageLayout';
-import { buildCloudinaryMenuUrl } from '../features/operations/cloudinary-url';
-import { formatShortTime, formatVnd } from '../features/operations/format';
+import { cn } from '../lib/utils';
+import { useRealtimeDomain, useRealtimeStatus } from '../realtime/RealtimeProvider';
+import { formatShortTime, formatVnd, ORDER_STATUS_LABELS, shortOrderCode } from '../features/operations/format';
 import type { QueuedOrderEntry } from '../features/operations/offline-store';
 import { useOperations } from '../features/operations/operations-context';
-import type { MenuCategory, MenuItem } from '../features/operations/types';
-
-interface CartLine {
-  item: MenuItem;
-  qty: number;
-  note: string;
-}
+import {
+  OrderCartPanel,
+  QUICK_NOTE_CHIPS,
+  type OrderCartLine,
+} from '../features/operations/order/OrderCartPanel';
+import { OrderMenuCard } from '../features/operations/order/OrderMenuCard';
+import {
+  matchesVietnameseSearch,
+  readOrderDraft,
+  readPopularItemCounts,
+  recordPopularItems,
+  saveOrderDraft,
+} from '../features/operations/order-search';
+import type {
+  BranchBroadcastEvent,
+  EditOrderOperation,
+  MenuCategory,
+  MenuItem,
+  OrderRecord,
+  OrderStatus,
+} from '../features/operations/types';
+import { useBranchKdsSetting } from '../features/operations/use-branch-kds';
 
 const TABLE_PRESETS = [
   'Mang đi',
@@ -33,7 +60,9 @@ const TABLE_PRESETS = [
   'Bàn 6',
   'Bàn 7',
   'Bàn 8',
-];
+] as const;
+
+const OPEN_ORDER_STATUSES: OrderStatus[] = ['sent', 'preparing', 'ready', 'served'];
 
 const OrderDraftSchema = z.object({
   clientKey: z.guid(),
@@ -73,12 +102,42 @@ function isLikelyNetworkError(err: unknown): boolean {
 export default function OrderPage() {
   const { state } = useAuth();
   const { client, offlineStore } = useOperations();
+  const queryClient = useQueryClient();
+  const realtimeStatus = useRealtimeStatus();
   const branchId = state.profile?.branchId ?? '';
+  const isManagerUp = state.profile?.role === 'manager' || state.profile?.role === 'admin';
+
+  const { kdsEnabled, setKdsEnabled, isUpdating: isUpdatingKds } = useBranchKdsSetting(branchId);
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [searchInput, setSearchInput] = useState('');
+  const debouncedSearch = useDebouncedValue(searchInput, 150);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
   const [tableLabel, setTableLabel] = useState<string>('Mang đi');
-  const [cart, setCart] = useState<CartLine[]>([]);
+  const [cart, setCart] = useState<OrderCartLine[]>([]);
   const [draftClientKey, setDraftClientKey] = useState<string>(() => createClientKey());
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  // Edit existing unpaid order state
+  const [editingOrder, setEditingOrder] = useState<OrderRecord | null>(null);
+  const [editOps, setEditOps] = useState<EditOrderOperation[]>([]);
+  const [editIdempotencyKey, setEditIdempotencyKey] = useState<string>(() => createClientKey());
+
+  // Card options modal (long-press / quick size-note / sold-out toggle)
+  const [optionsItem, setOptionsItem] = useState<MenuItem | null>(null);
+  const [optionsNote, setOptionsNote] = useState('');
+  const [togglingSoldOutId, setTogglingSoldOutId] = useState<string | null>(null);
+
+  // Mobile/Tablet bottom drawer
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  // Popular item counts
+  const [popularCounts, setPopularCounts] = useState<Record<string, number>>(() =>
+    readPopularItemCounts(branchId),
+  );
+
+  // Network & Offline Queue
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   );
@@ -90,8 +149,31 @@ export default function OrderPage() {
     kind: 'success' | 'warning' | 'error';
     text: string;
   } | null>(null);
-  const syncingRef = useRef(false);
 
+  const syncingRef = useRef(false);
+  const backoffAttemptRef = useRef(0);
+  const backoffTimerRef = useRef<number | null>(null);
+
+  // Instant cache-first hydration of menu from IndexedDB
+  useEffect(() => {
+    if (!branchId) return;
+    let active = true;
+    void offlineStore.getCachedMenu(branchId).then((cached) => {
+      if (!active || !cached) return;
+      const existing = queryClient.getQueryData(['order-menu', branchId]);
+      if (!existing) {
+        queryClient.setQueryData(['order-menu', branchId], {
+          categories: cached.categories,
+          items: cached.items,
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [branchId, offlineStore, queryClient]);
+
+  // Menu query (include inactive so sold-out items stay visible & dimmed for instant un-mark)
   const menuQuery = useQuery<{ categories: MenuCategory[]; items: MenuItem[] }>({
     queryKey: ['order-menu', branchId],
     enabled: Boolean(branchId),
@@ -103,7 +185,7 @@ export default function OrderPage() {
         }
         const [categories, items] = await Promise.all([
           client.listMenuCategories(branchId),
-          client.listMenuItems(branchId, false),
+          client.listMenuItems(branchId, true),
         ]);
         const activeCategories = categories.filter((c) => c.isActive);
         await offlineStore.saveCachedMenu(branchId, {
@@ -124,6 +206,106 @@ export default function OrderPage() {
     },
   });
 
+  // Open unpaid orders query (for loading into edit mode)
+  const openOrdersQuery = useQuery<OrderRecord[]>({
+    queryKey: ['open-orders', branchId],
+    enabled: Boolean(branchId),
+    staleTime: 15_000,
+    queryFn: () => client.listOrders(branchId, OPEN_ORDER_STATUSES),
+  });
+
+  useRealtimeDomain(
+    'ops',
+    (events) => {
+      if (events.some((e) => e.table === 'orders')) {
+        void queryClient.invalidateQueries({ queryKey: ['open-orders', branchId] });
+      }
+    },
+    Boolean(branchId),
+  );
+
+  // Subscribe to branch Realtime Broadcast for instant sold-out / order-edited delta updates
+  useEffect(() => {
+    if (!branchId || !client.subscribeBranchBroadcast) return;
+    return client.subscribeBranchBroadcast(branchId, (event: BranchBroadcastEvent) => {
+      if (event.type === 'menu_item_sold_out' && event.branchId === branchId) {
+        queryClient.setQueryData<{ categories: MenuCategory[]; items: MenuItem[] }>(
+          ['order-menu', branchId],
+          (prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.id === event.menuItemId ? { ...it, isActive: event.isActive } : it,
+              ),
+            };
+          },
+        );
+      } else if (event.type === 'order_edited' && event.branchId === branchId) {
+        void queryClient.invalidateQueries({ queryKey: ['open-orders', branchId] });
+      }
+    });
+  }, [branchId, client, queryClient]);
+
+  const categories = menuQuery.data?.categories ?? [];
+  const allItems = useMemo(() => menuQuery.data?.items ?? [], [menuQuery.data?.items]);
+  const allActiveMenuItems = useMemo(() => allItems.filter((i) => i.isActive), [allItems]);
+  const itemById = useMemo(() => new Map(allItems.map((i) => [i.id, i])), [allItems]);
+
+  // Restore saved draft cart once menu is loaded
+  useEffect(() => {
+    if (!branchId || draftRestored || allItems.length === 0 || editingOrder) return;
+    setDraftRestored(true);
+    const saved = readOrderDraft(branchId);
+    if (!saved || saved.lines.length === 0) return;
+    const restored: OrderCartLine[] = [];
+    for (const line of saved.lines) {
+      const found = itemById.get(line.menuItemId);
+      if (found && found.isActive) {
+        restored.push({
+          lineKey: `draft-${found.id}`,
+          item: found,
+          qty: Math.max(1, Math.min(99, line.qty)),
+          note: line.note ?? '',
+          status: 'draft',
+        });
+      }
+    }
+    if (restored.length > 0) {
+      setTableLabel(saved.tableLabel || 'Mang đi');
+      setCart(restored);
+    }
+  }, [branchId, draftRestored, allItems.length, editingOrder, itemById]);
+
+  // Auto-save draft cart in new-order mode
+  useEffect(() => {
+    if (!branchId || !draftRestored || editingOrder) return;
+    saveOrderDraft(
+      branchId,
+      cart.length > 0
+        ? {
+            tableLabel,
+            lines: cart.map((l) => ({ menuItemId: l.item.id, qty: l.qty, note: l.note })),
+            savedAt: new Date().toISOString(),
+          }
+        : null,
+    );
+  }, [branchId, draftRestored, editingOrder, cart, tableLabel]);
+
+  // Open orders map by tableLabel (latest unpaid order per table)
+  const openOrders = useMemo(() => openOrdersQuery.data ?? [], [openOrdersQuery.data]);
+  const openOrdersByTable = useMemo(() => {
+    const map = new Map<string, OrderRecord>();
+    for (const order of openOrders) {
+      const key = order.tableLabel || 'Mang đi';
+      if (!map.has(key)) {
+        map.set(key, order);
+      }
+    }
+    return map;
+  }, [openOrders]);
+
+  // Offline queue management with exponential backoff
   const refreshQueue = useCallback(async () => {
     if (!branchId) return;
     const list = await offlineStore.listQueuedOrders(branchId);
@@ -139,6 +321,7 @@ export default function OrderPage() {
     try {
       const pending = await offlineStore.listQueuedOrders(branchId);
       let syncedCount = 0;
+      let hitNetworkError = false;
       for (const entry of pending) {
         await offlineStore.updateQueuedOrder(entry.clientKey, { status: 'syncing' });
         try {
@@ -160,27 +343,44 @@ export default function OrderPage() {
             status: nextStatus,
             lastError: err instanceof Error ? err.message : 'Lỗi đồng bộ',
           });
-          if (nextStatus === 'unsent') break;
+          if (nextStatus === 'unsent') {
+            hitNetworkError = true;
+            break;
+          }
         }
       }
       await refreshQueue();
       if (syncedCount > 0) {
+        backoffAttemptRef.current = 0;
+        void queryClient.invalidateQueries({ queryKey: ['open-orders', branchId] });
         setStatusMessage({
           kind: 'success',
           text: `Đã đồng bộ ${syncedCount} đơn hàng chờ gửi.`,
         });
       }
+      if (hitNetworkError && backoffAttemptRef.current < 5) {
+        const delayMs = Math.min(16_000, 1000 * 2 ** backoffAttemptRef.current);
+        backoffAttemptRef.current += 1;
+        if (backoffTimerRef.current !== null) window.clearTimeout(backoffTimerRef.current);
+        backoffTimerRef.current = window.setTimeout(() => {
+          void syncQueuedOrders();
+        }, delayMs);
+      }
     } finally {
       syncingRef.current = false;
       setIsSyncingQueue(false);
     }
-  }, [branchId, client, offlineStore, refreshQueue]);
+  }, [branchId, client, offlineStore, queryClient, refreshQueue]);
 
   useEffect(() => {
     void refreshQueue();
+    return () => {
+      if (backoffTimerRef.current !== null) {
+        window.clearTimeout(backoffTimerRef.current);
+        backoffTimerRef.current = null;
+      }
+    };
   }, [refreshQueue]);
-
-  useRealtimeDomain('ops', undefined, Boolean(branchId));
 
   const refetchMenuRef = useRef(menuQuery.refetch);
   refetchMenuRef.current = menuQuery.refetch;
@@ -188,6 +388,7 @@ export default function OrderPage() {
   useEffect(() => {
     function handleOnline() {
       setIsOnline(true);
+      backoffAttemptRef.current = 0;
       void syncQueuedOrders();
       void refetchMenuRef.current();
     }
@@ -202,52 +403,408 @@ export default function OrderPage() {
     };
   }, [syncQueuedOrders]);
 
-  const categories = menuQuery.data?.categories ?? [];
-  const allItems = useMemo(() => menuQuery.data?.items ?? [], [menuQuery.data?.items]);
-
+  // Sort & filter visible menu items (active first, popular items at top, Vietnamese search)
   const visibleItems = useMemo(() => {
-    if (selectedCategoryId === 'all') return allItems;
-    return allItems.filter((item) => item.categoryId === selectedCategoryId);
-  }, [allItems, selectedCategoryId]);
+    const filtered = allItems.filter((item) => {
+      if (selectedCategoryId === 'popular') {
+        if ((popularCounts[item.id] ?? 0) <= 0) return false;
+      } else if (selectedCategoryId !== 'all') {
+        if (item.categoryId !== selectedCategoryId) return false;
+      }
+      if (debouncedSearch && !matchesVietnameseSearch(item, debouncedSearch)) {
+        return false;
+      }
+      return true;
+    });
 
+    return [...filtered].sort((a, b) => {
+      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+      const popDiff = (popularCounts[b.id] ?? 0) - (popularCounts[a.id] ?? 0);
+      if (popDiff !== 0) return popDiff;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+  }, [allItems, selectedCategoryId, debouncedSearch, popularCounts]);
+
+  // Map menuItemId -> total qty currently in cart (for card badges without re-rendering other cards)
+  const cartQtyByItemId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const line of cart) {
+      map.set(line.item.id, (map.get(line.item.id) ?? 0) + line.qty);
+    }
+    return map;
+  }, [cart]);
+
+  const cartCount = useMemo(() => cart.reduce((sum, l) => sum + l.qty, 0), [cart]);
   const cartTotalVnd = useMemo(
-    () => cart.reduce((sum, line) => sum + line.item.priceVnd * line.qty, 0),
+    () => cart.reduce((sum, l) => sum + l.item.priceVnd * l.qty, 0),
     [cart],
   );
-  const cartCount = useMemo(() => cart.reduce((sum, line) => sum + line.qty, 0), [cart]);
 
-  function addToCart(item: MenuItem) {
-    setStatusMessage(null);
-    setCart((prev) => {
-      const idx = prev.findIndex((line) => line.item.id === item.id);
-      if (idx === -1) {
-        return [...prev, { item, qty: 1, note: '' }];
+  // Cart & Edit-mode handlers
+  const handleAddItem = useCallback(
+    (item: MenuItem, customNote = '') => {
+      if (!item.isActive) return;
+      setStatusMessage(null);
+      const trimmedNote = customNote.trim().slice(0, 200);
+
+      if (editingOrder) {
+        // In edit mode, append a new draft line (sent as delta 'add' to server)
+        setCart((prev) => {
+          const draftIdx = prev.findIndex(
+            (l) => !l.orderItemId && l.item.id === item.id && l.note === trimmedNote,
+          );
+          if (draftIdx !== -1) {
+            return prev.map((l, i) =>
+              i === draftIdx ? { ...l, qty: Math.min(99, l.qty + 1) } : l,
+            );
+          }
+          return [
+            ...prev,
+            {
+              lineKey: `new-${item.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              item,
+              qty: 1,
+              note: trimmedNote,
+              status: 'draft',
+            },
+          ];
+        });
+        return;
       }
-      return prev.map((line, i) =>
-        i === idx ? { ...line, qty: Math.min(99, line.qty + 1) } : line,
-      );
+
+      setCart((prev) => {
+        const idx = prev.findIndex((l) => l.item.id === item.id && l.note === trimmedNote);
+        if (idx === -1) {
+          return [
+            ...prev,
+            {
+              lineKey: trimmedNote ? `draft-${item.id}-${Date.now()}` : `draft-${item.id}`,
+              item,
+              qty: 1,
+              note: trimmedNote,
+              status: 'draft',
+            },
+          ];
+        }
+        return prev.map((l, i) => (i === idx ? { ...l, qty: Math.min(99, l.qty + 1) } : l));
+      });
+    },
+    [editingOrder],
+  );
+
+  const handleCardAdjustQty = useCallback(
+    (menuItemId: string, delta: number) => {
+      setCart((prev) => {
+        // Prefer adjusting draft / 'new' line for this item
+        const targetIdx = prev.findIndex(
+          (l) => l.item.id === menuItemId && (l.status === 'draft' || l.status === 'new'),
+        );
+        if (targetIdx === -1) {
+          if (delta > 0) {
+            const found = itemById.get(menuItemId);
+            if (found && found.isActive) {
+              return [
+                ...prev,
+                {
+                  lineKey: `new-${found.id}-${Date.now()}`,
+                  item: found,
+                  qty: 1,
+                  note: '',
+                  status: 'draft',
+                },
+              ];
+            }
+          }
+          return prev;
+        }
+        const target = prev[targetIdx]!;
+        const nextQty = target.qty + delta;
+        if (nextQty <= 0) {
+          if (target.orderItemId) {
+            setEditOps((ops) => [...ops, { op: 'remove', orderItemId: target.orderItemId! }]);
+          }
+          return prev.filter((_, i) => i !== targetIdx);
+        }
+        return prev.map((l, i) => (i === targetIdx ? { ...l, qty: Math.min(99, nextQty) } : l));
+      });
+    },
+    [itemById],
+  );
+
+  // Keyboard shortcuts: '/' focuses search, 'Enter' in search adds first active matching item
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (e.key === '/' && !isInput) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  function loadOrderIntoEditMode(order: OrderRecord) {
+    if (order.status === 'paid' || order.status === 'void') {
+      setStatusMessage({
+        kind: 'warning',
+        text: `Đơn #${shortOrderCode(order.id)} đã khóa (${ORDER_STATUS_LABELS[order.status]}), không thể chỉnh sửa.`,
+      });
+      return;
+    }
+    const activeLines: OrderCartLine[] = order.items
+      .filter((oi) => oi.status !== 'cancelled')
+      .map((oi) => {
+        const menuItem = itemById.get(oi.menuItemId) ?? {
+          id: oi.menuItemId,
+          branchId: order.branchId,
+          categoryId: null,
+          category: null,
+          name: oi.menuItemName ?? oi.menuItemId.slice(0, 8),
+          priceVnd: oi.unitPriceVnd,
+          imageUrl: null,
+          isActive: true,
+        };
+        return {
+          lineKey: `oi-${oi.id}`,
+          orderItemId: oi.id,
+          item: menuItem,
+          qty: oi.qty,
+          originalQty: oi.qty,
+          note: oi.note ?? '',
+          originalNote: oi.note ?? '',
+          status: oi.status ?? 'new',
+        };
+      });
+
+    setEditingOrder(order);
+    setTableLabel(order.tableLabel || 'Mang đi');
+    setCart(activeLines);
+    setEditOps([]);
+    setEditIdempotencyKey(createClientKey());
+    setStatusMessage({
+      kind: 'warning',
+      text: `Đang chỉnh sửa đơn #${shortOrderCode(order.id)} (${order.tableLabel || 'Mang đi'}).`,
     });
   }
 
-  function updateQty(menuItemId: string, delta: number) {
+  function exitEditMode() {
+    setEditingOrder(null);
+    setEditOps([]);
+    setCart([]);
+    setTableLabel('Mang đi');
+    setDraftClientKey(createClientKey());
+    setStatusMessage(null);
+  }
+
+  function handleSelectTable(preset: string) {
+    setTableLabel(preset);
+    // If not already editing and cart is empty, auto-load open order for that table if any (except Mang đi)
+    if (!editingOrder && cart.length === 0 && preset !== 'Mang đi') {
+      const existing = openOrdersByTable.get(preset);
+      if (existing) {
+        loadOrderIntoEditMode(existing);
+      }
+    }
+  }
+
+  function handleUpdateLineQty(lineKey: string, delta: number) {
     setCart((prev) =>
       prev
         .map((line) =>
-          line.item.id === menuItemId ? { ...line, qty: line.qty + delta } : line,
+          line.lineKey === lineKey
+            ? { ...line, qty: Math.min(99, line.qty + delta) }
+            : line,
         )
         .filter((line) => line.qty > 0),
     );
   }
 
-  function updateNote(menuItemId: string, note: string) {
+  function handleDecreaseWithReason(lineKey: string, reason: string) {
+    const line = cart.find((l) => l.lineKey === lineKey);
+    if (!line || !line.orderItemId) return;
+    const nextQty = Math.max(1, line.qty - 1);
+    setCart((prev) =>
+      prev.map((l) => (l.lineKey === lineKey ? { ...l, qty: nextQty, originalQty: nextQty } : l)),
+    );
+    setEditOps((ops) => [
+      ...ops,
+      { op: 'update_qty', orderItemId: line.orderItemId!, qty: nextQty, reason },
+    ]);
+  }
+
+  function handleUpdateLineNote(lineKey: string, note: string) {
     setCart((prev) =>
       prev.map((line) =>
-        line.item.id === menuItemId ? { ...line, note: note.slice(0, 200) } : line,
+        line.lineKey === lineKey ? { ...line, note: note.slice(0, 200) } : line,
       ),
     );
   }
 
+  function handleRemoveLine(lineKey: string, reason?: string) {
+    const line = cart.find((l) => l.lineKey === lineKey);
+    if (!line) return;
+    if (line.orderItemId) {
+      setEditOps((ops) => [
+        ...ops,
+        { op: 'remove', orderItemId: line.orderItemId!, ...(reason ? { reason } : {}) },
+      ]);
+    }
+    setCart((prev) => prev.filter((l) => l.lineKey !== lineKey));
+  }
+
+  function handleReplaceLine(lineKey: string, newItem: MenuItem, reason?: string) {
+    const line = cart.find((l) => l.lineKey === lineKey);
+    if (!line) return;
+    if (line.orderItemId) {
+      setEditOps((ops) => [
+        ...ops,
+        {
+          op: 'replace',
+          orderItemId: line.orderItemId!,
+          newMenuItemId: newItem.id,
+          qty: line.qty,
+          note: line.note.trim() || undefined,
+          ...(reason ? { reason } : {}),
+        },
+      ]);
+      // Replace visually in cart as a newly added draft line (already tracked in editOps)
+      setCart((prev) =>
+        prev.map((l) =>
+          l.lineKey === lineKey
+            ? {
+                lineKey: `replaced-${line.orderItemId}-${newItem.id}`,
+                item: newItem,
+                qty: l.qty,
+                note: l.note,
+                status: 'draft',
+                // Mark as already recorded in editOps by setting originalQty = -1 sentinel
+                originalQty: -1,
+              }
+            : l,
+        ),
+      );
+    } else {
+      setCart((prev) => prev.map((l) => (l.lineKey === lineKey ? { ...l, item: newItem } : l)));
+    }
+  }
+
+  async function handleSaveOrderEdit() {
+    if (!editingOrder || !client.editOrder || isSubmitting) return;
+    if (cart.length === 0) {
+      setStatusMessage({
+        kind: 'error',
+        text: 'Đơn hàng phải có ít nhất 1 món. Nếu muốn hủy toàn bộ đơn, vui lòng dùng nút Hủy đơn.',
+      });
+      return;
+    }
+
+    // Build final delta operations from editOps + remaining line diffs
+    const ops: EditOrderOperation[] = [...editOps];
+    for (const line of cart) {
+      if (!line.orderItemId) {
+        if (line.originalQty === -1) continue; // Already included via 'replace' op
+        ops.push({
+          op: 'add',
+          menuItemId: line.item.id,
+          qty: line.qty,
+          note: line.note.trim() || undefined,
+        });
+      } else {
+        if (line.originalQty !== undefined && line.qty !== line.originalQty) {
+          ops.push({
+            op: 'update_qty',
+            orderItemId: line.orderItemId,
+            qty: line.qty,
+          });
+        }
+        if (line.originalNote !== undefined && line.note.trim() !== line.originalNote.trim()) {
+          ops.push({
+            op: 'update_note',
+            orderItemId: line.orderItemId,
+            note: line.note.trim(),
+          });
+        }
+      }
+    }
+
+    const tableChanged = tableLabel !== (editingOrder.tableLabel || 'Mang đi');
+    if (ops.length === 0 && !tableChanged) {
+      setStatusMessage({ kind: 'warning', text: 'Chưa có thay đổi nào để lưu.' });
+      return;
+    }
+
+    setIsSubmitting(true);
+    setStatusMessage(null);
+    try {
+      const result = await client.editOrder({
+        orderId: editingOrder.id,
+        expectedVersion: editingOrder.version ?? 1,
+        idempotencyKey: editIdempotencyKey,
+        ...(tableChanged ? { tableLabel } : {}),
+        operations: ops,
+      });
+
+      if (client.broadcastBranchEvent) {
+        void client.broadcastBranchEvent(branchId, {
+          type: 'order_edited',
+          branchId,
+          orderId: result.order.id,
+          delta: result.delta,
+        });
+      }
+
+      void queryClient.invalidateQueries({ queryKey: ['open-orders', branchId] });
+      void queryClient.invalidateQueries({ queryKey: ['kds-orders', branchId] });
+      void queryClient.invalidateQueries({ queryKey: ['cashier-orders', branchId] });
+
+      setEditingOrder(null);
+      setEditOps([]);
+      setCart([]);
+      setEditIdempotencyKey(createClientKey());
+      setMobileDrawerOpen(false);
+      setStatusMessage({
+        kind: 'success',
+        text: `Đã cập nhật đơn #${shortOrderCode(result.order.id)} (${formatVnd(result.order.totalVnd)})${
+          result.delta.added.length > 0 ? ` · +${result.delta.added.length} món mới gửi KDS` : ''
+        }.`,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Không thể cập nhật đơn.';
+      if (message.includes('VERSION_CONFLICT')) {
+        // Optimistic lock conflict -> auto-reload latest order and notify gently
+        const freshList = await client.listOrders(branchId, OPEN_ORDER_STATUSES);
+        queryClient.setQueryData(['open-orders', branchId], freshList);
+        const latest = freshList.find((o) => o.id === editingOrder.id);
+        if (latest) {
+          loadOrderIntoEditMode(latest);
+          setStatusMessage({
+            kind: 'warning',
+            text: `Đơn #${shortOrderCode(latest.id)} vừa được cập nhật từ thiết bị khác — đã tải bản mới nhất (v${latest.version ?? 1}).`,
+          });
+        } else {
+          exitEditMode();
+          setStatusMessage({
+            kind: 'warning',
+            text: 'Đơn này đã được thanh toán hoặc hủy từ thiết bị khác.',
+          });
+        }
+      } else {
+        setStatusMessage({ kind: 'error', text: message });
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   async function handleSubmitOrder() {
+    if (editingOrder) {
+      await handleSaveOrderEdit();
+      return;
+    }
     if (!branchId || cart.length === 0 || isSubmitting) return;
     setStatusMessage(null);
 
@@ -271,6 +828,7 @@ export default function OrderPage() {
 
     setIsSubmitting(true);
     const currentKey = parsed.data.clientKey;
+    const prevCart = cart;
 
     try {
       const offlineNow = !isOnline || (typeof navigator !== 'undefined' && !navigator.onLine);
@@ -279,7 +837,7 @@ export default function OrderPage() {
           clientKey: currentKey,
           branchId,
           tableLabel: parsed.data.tableLabel,
-          items: cart.map((line) => ({
+          items: prevCart.map((line) => ({
             menuItemId: line.item.id,
             name: line.item.name,
             qty: line.qty,
@@ -291,7 +849,9 @@ export default function OrderPage() {
         });
         await refreshQueue();
         setCart([]);
+        saveOrderDraft(branchId, null);
         setDraftClientKey(createClientKey());
+        setMobileDrawerOpen(false);
         setStatusMessage({
           kind: 'warning',
           text: 'Đang mất mạng — đơn đã lưu hàng đợi (Chưa gửi) và sẽ tự đồng bộ khi có mạng.',
@@ -306,11 +866,17 @@ export default function OrderPage() {
         items: parsed.data.items,
       });
 
+      setPopularCounts(recordPopularItems(branchId, prevCart.map((l) => l.item.id)));
       setCart([]);
+      saveOrderDraft(branchId, null);
       setDraftClientKey(createClientKey());
+      setMobileDrawerOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['open-orders', branchId] });
       setStatusMessage({
         kind: 'success',
-        text: `Đã gửi đơn ${submitted.tableLabel ?? tableLabel} (${formatVnd(submitted.totalVnd)}) tới quầy pha chế.`,
+        text: kdsEnabled
+          ? `Đã gửi đơn ${submitted.tableLabel ?? tableLabel} (${formatVnd(submitted.totalVnd)}) tới quầy pha chế.`
+          : `Đã tạo đơn ${submitted.tableLabel ?? tableLabel} (${formatVnd(submitted.totalVnd)}) — sẵn sàng phục vụ/thu ngân.`,
       });
     } catch (err) {
       if (isLikelyNetworkError(err)) {
@@ -318,7 +884,7 @@ export default function OrderPage() {
           clientKey: currentKey,
           branchId,
           tableLabel: parsed.data.tableLabel,
-          items: cart.map((line) => ({
+          items: prevCart.map((line) => ({
             menuItemId: line.item.id,
             name: line.item.name,
             qty: line.qty,
@@ -331,13 +897,14 @@ export default function OrderPage() {
         });
         await refreshQueue();
         setCart([]);
+        saveOrderDraft(branchId, null);
         setDraftClientKey(createClientKey());
+        setMobileDrawerOpen(false);
         setStatusMessage({
           kind: 'warning',
           text: 'Mất kết nối khi gửi — đơn đã lưu trạng thái Chưa gửi.',
         });
       } else {
-        // Keep draftClientKey so user retry stays idempotent
         setStatusMessage({
           kind: 'error',
           text: err instanceof Error ? err.message : 'Không thể gửi đơn.',
@@ -348,17 +915,151 @@ export default function OrderPage() {
     }
   }
 
+  async function handleToggleSoldOut(item: MenuItem) {
+    if (!branchId) return;
+    const nextActive = !item.isActive;
+    setTogglingSoldOutId(item.id);
+    // Optimistic update
+    queryClient.setQueryData<{ categories: MenuCategory[]; items: MenuItem[] }>(
+      ['order-menu', branchId],
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.id === item.id ? { ...it, isActive: nextActive } : it,
+              ),
+            }
+          : prev,
+    );
+    try {
+      if (client.toggleMenuItemSoldOut) {
+        await client.toggleMenuItemSoldOut(item.id, nextActive);
+      } else {
+        await client.updateMenuItem(item.id, { isActive: nextActive });
+      }
+      if (client.broadcastBranchEvent) {
+        await client.broadcastBranchEvent(branchId, {
+          type: 'menu_item_sold_out',
+          branchId,
+          menuItemId: item.id,
+          isActive: nextActive,
+        });
+      }
+      setOptionsItem(null);
+      setStatusMessage({
+        kind: 'success',
+        text: nextActive
+          ? `Đã mở bán lại "${item.name}".`
+          : `Đã đánh dấu "${item.name}" Hết món trên tất cả thiết bị.`,
+      });
+    } catch (err) {
+      // Rollback
+      queryClient.setQueryData<{ categories: MenuCategory[]; items: MenuItem[] }>(
+        ['order-menu', branchId],
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.map((it) =>
+                  it.id === item.id ? { ...it, isActive: item.isActive } : it,
+                ),
+              }
+            : prev,
+      );
+      setStatusMessage({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Không thể cập nhật trạng thái hết món.',
+      });
+    } finally {
+      setTogglingSoldOutId(null);
+    }
+  }
+
+  async function handleQuickToggleKds() {
+    if (!isManagerUp || isUpdatingKds) return;
+    const nextEnabled = !kdsEnabled;
+    try {
+      const res = await setKdsEnabled({ enabled: nextEnabled, completeActiveKds: true });
+      setStatusMessage({
+        kind: 'success',
+        text: res.kdsEnabled
+          ? 'Đã BẬT quy trình pha chế (KDS) cho chi nhánh.'
+          : `Đã TẮT quy trình pha chế (KDS)${
+              res.transitionedOrderCount > 0
+                ? ` — đã chuyển ${res.transitionedOrderCount} đơn đang dở sang Sẵn sàng thanh toán`
+                : ''
+            }.`,
+      });
+    } catch (err) {
+      setStatusMessage({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Không thể đổi chế độ KDS.',
+      });
+    }
+  }
+
+  const cartPanelProps = {
+    tablePresets: TABLE_PRESETS,
+    tableLabel,
+    openOrdersByTable,
+    editingOrder,
+    cart,
+    allActiveMenuItems,
+    isManagerUp,
+    isSubmitting,
+    kdsEnabled,
+    onSelectTable: handleSelectTable,
+    onExitEditMode: exitEditMode,
+    onClearCart: () => {
+      setCart([]);
+      saveOrderDraft(branchId, null);
+    },
+    onUpdateQty: handleUpdateLineQty,
+    onUpdateNote: handleUpdateLineNote,
+    onRemoveLine: handleRemoveLine,
+    onReplaceLine: handleReplaceLine,
+    onDecreaseWithReason: handleDecreaseWithReason,
+    onSubmit: () => void handleSubmitOrder(),
+  };
+
   return (
-    <PageContainer className="pb-24">
+    <PageContainer size="full" className="pb-28 lg:pb-6">
+      {/* Top navigation & live connection status */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <PosNavTabs />
-        <div className="flex items-center gap-2">
-          {!isOnline || usingOfflineCache ? (
-            <Badge variant="accent" className="gap-1">
-              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-              Chế độ offline
-            </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {isManagerUp && client.setBranchKdsEnabled ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isUpdatingKds}
+              onClick={() => void handleQuickToggleKds()}
+              title="Bật hoặc tắt quy trình pha chế (KDS) của chi nhánh"
+            >
+              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+              KDS: {kdsEnabled ? 'BẬT' : 'TẮT'}
+            </Button>
           ) : null}
+
+          {!isOnline || usingOfflineCache ? (
+            <Badge variant="destructive" className="gap-1.5">
+              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+              Mất kết nối
+            </Badge>
+          ) : realtimeStatus === 'reconnecting' ? (
+            <Badge variant="accent" className="gap-1.5">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              Đang kết nối lại
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="gap-1.5">
+              <Wifi className="h-3.5 w-3.5 text-[var(--status-ok)]" aria-hidden="true" />
+              Trực tuyến
+            </Badge>
+          )}
+
           {queuedOrders.length > 0 ? (
             <Button
               type="button"
@@ -380,6 +1081,7 @@ export default function OrderPage() {
         </Alert>
       ) : null}
 
+      {/* Offline queue banner */}
       {queuedOrders.length > 0 ? (
         <Card className="border-accent/50 bg-accent/5">
           <CardHeader className="pb-2">
@@ -414,188 +1116,331 @@ export default function OrderPage() {
         </Card>
       ) : null}
 
-      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Nhóm món">
-        <Button
-          type="button"
-          size="sm"
-          variant={selectedCategoryId === 'all' ? 'default' : 'outline'}
-          onClick={() => setSelectedCategoryId('all')}
-        >
-          Tất cả ({allItems.length})
-        </Button>
-        {categories.map((cat) => (
-          <Button
-            key={cat.id}
-            type="button"
-            size="sm"
-            variant={selectedCategoryId === cat.id ? 'default' : 'outline'}
-            onClick={() => setSelectedCategoryId(cat.id)}
-          >
-            {cat.name}
-          </Button>
-        ))}
-      </div>
+      {/* Open unpaid orders quick strip (click to edit) */}
+      {openOrders.length > 0 ? (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Đơn đang mở">
+          <span className="shrink-0 text-xs font-semibold text-muted-foreground">
+            Đơn đang mở ({openOrders.length}):
+          </span>
+          {openOrders.slice(0, 10).map((order) => {
+            const isEditingThis = editingOrder?.id === order.id;
+            return (
+              <button
+                key={order.id}
+                type="button"
+                data-testid={`open-order-${order.id}`}
+                onClick={() => loadOrderIntoEditMode(order)}
+                className={cn(
+                  'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors',
+                  isEditingThis
+                    ? 'border-accent bg-accent text-on-accent'
+                    : 'border-border bg-card text-foreground hover:border-primary hover:bg-muted',
+                )}
+              >
+                <span>{order.tableLabel || 'Mang đi'}</span>
+                <span className="opacity-75">#{shortOrderCode(order.id)}</span>
+                <span className="tabular-nums">{formatVnd(order.totalVnd)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <section aria-label="Danh sách món" className="lg:col-span-2">
-          {menuQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">Đang tải thực đơn...</p>
+      {/* Main 2-column POS workspace */}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        {/* Left: Sticky Search + Category Chips + Auto-fill Menu Grid */}
+        <section aria-label="Danh sách món" className="flex min-w-0 flex-1 flex-col gap-4">
+          <div className="sticky top-0 z-20 flex flex-col gap-2.5 bg-background/95 pt-1 pb-2 backdrop-blur-xs">
+            {/* Search bar with '/' shortcut & Enter-to-add */}
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchInput.trim()) {
+                    const firstActive = visibleItems.find((i) => i.isActive);
+                    if (firstActive) {
+                      e.preventDefault();
+                      handleAddItem(firstActive);
+                    }
+                  } else if (e.key === 'Escape') {
+                    setSearchInput('');
+                  }
+                }}
+                placeholder="Tìm món nhanh (nhấn / để tìm, Enter thêm món đầu tiên)..."
+                aria-label="Tìm món"
+                className="flex min-h-11 w-full rounded-lg border border-border bg-card py-2 pl-10 pr-10 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              />
+              {searchInput ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput('')}
+                  aria-label="Xóa từ khóa tìm món"
+                  className="absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+
+            {/* Large sticky category chips */}
+            <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Nhóm món">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedCategoryId === 'all'}
+                onClick={() => setSelectedCategoryId('all')}
+                className={cn(
+                  'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors',
+                  selectedCategoryId === 'all'
+                    ? 'border-primary bg-primary text-on-primary'
+                    : 'border-border bg-card text-foreground hover:bg-muted',
+                )}
+              >
+                Tất cả ({allItems.length})
+              </button>
+
+              {Object.keys(popularCounts).length > 0 ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedCategoryId === 'popular'}
+                  onClick={() => setSelectedCategoryId('popular')}
+                  className={cn(
+                    'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors',
+                    selectedCategoryId === 'popular'
+                      ? 'border-primary bg-primary text-on-primary'
+                      : 'border-border bg-card text-foreground hover:bg-muted',
+                  )}
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  Bán chạy
+                </button>
+              ) : null}
+
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedCategoryId === cat.id}
+                  onClick={() => setSelectedCategoryId(cat.id)}
+                  className={cn(
+                    'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors',
+                    selectedCategoryId === cat.id
+                      ? 'border-primary bg-primary text-on-primary'
+                      : 'border-border bg-card text-foreground hover:bg-muted',
+                  )}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Menu Grid */}
+          {menuQuery.isLoading && allItems.length === 0 ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(195px,1fr))]">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="ui-skeleton h-60 w-full rounded-xl" />
+              ))}
+            </div>
           ) : visibleItems.length === 0 ? (
             <Card>
-              <CardContent className="p-6 text-center text-sm text-muted-foreground">
-                Chưa có món nào khả dụng.
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                {searchInput.trim()
+                  ? `Không tìm thấy món phù hợp với "${searchInput.trim()}".`
+                  : 'Chưa có món nào khả dụng.'}
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {visibleItems.map((item) => {
-                const inCart = cart.find((line) => line.item.id === item.id);
-                const imgSrc = buildCloudinaryMenuUrl(item.imageUrl, 320);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => addToCart(item)}
-                    className="flex min-h-28 flex-col justify-between rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-primary active:bg-muted"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      {imgSrc ? (
-                        <img
-                          src={imgSrc}
-                          alt={item.name}
-                          width={48}
-                          height={48}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-12 w-12 rounded-lg object-cover"
-                        />
-                      ) : null}
-                      {inCart ? (
-                        <Badge variant="accent" className="ml-auto">
-                          x{inCart.qty}
-                        </Badge>
-                      ) : null}
-                    </div>
-                    <div className="mt-2">
-                      <p className="line-clamp-2 text-sm font-semibold text-foreground">
-                        {item.name}
-                      </p>
-                      <p className="mt-0.5 text-sm font-bold text-accent">
-                        {formatVnd(item.priceVnd)}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(195px,1fr))]">
+              {visibleItems.map((item) => (
+                <OrderMenuCard
+                  key={item.id}
+                  item={item}
+                  cartQty={cartQtyByItemId.get(item.id) ?? 0}
+                  isPopular={(popularCounts[item.id] ?? 0) >= 2}
+                  onAdd={handleAddItem}
+                  onAdjustQty={handleCardAdjustQty}
+                  onOpenOptions={(target) => {
+                    setOptionsItem(target);
+                    setOptionsNote('');
+                  }}
+                />
+              ))}
             </div>
           )}
         </section>
 
-        <Card className="h-fit">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center justify-between text-base">
-              <span>Giỏ hàng ({cartCount})</span>
-              {cart.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setCart([])}
-                  className="inline-flex min-h-9 items-center gap-1 rounded px-2 text-xs font-medium text-destructive hover:bg-muted"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Xóa
-                </button>
+        {/* Right: Desktop Sticky Cart Panel (390-420px, independent scroll) */}
+        <aside className="hidden lg:sticky lg:top-4 lg:block lg:h-[calc(100dvh-2rem)] lg:w-[390px] lg:shrink-0 xl:w-[420px]">
+          <OrderCartPanel {...cartPanelProps} />
+        </aside>
+      </div>
+
+      {/* Tablet / Mobile Sticky Bottom Summary Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur-xs lg:hidden">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="flex min-h-11 flex-1 items-center gap-3 text-left"
+          >
+            <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary">
+              <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+              {cartCount > 0 ? (
+                <span className="absolute -top-1.5 -right-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-on-accent">
+                  {cartCount}
+                </span>
               ) : null}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chọn bàn hoặc mang đi">
-              {TABLE_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setTableLabel(preset)}
-                  className={`min-h-10 rounded-lg border px-2.5 text-xs font-medium ${
-                    tableLabel === preset
-                      ? 'border-primary bg-primary text-on-primary'
-                      : 'border-border bg-card text-foreground hover:bg-muted'
-                  }`}
-                >
-                  {preset}
-                </button>
-              ))}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-muted-foreground">
+                {editingOrder
+                  ? `Đang sửa #${shortOrderCode(editingOrder.id)} · ${tableLabel}`
+                  : `${tableLabel} · ${cartCount} món`}
+              </p>
+              <p className="text-lg font-extrabold tabular-nums text-foreground">
+                {formatVnd(cartTotalVnd)}
+              </p>
+            </div>
+          </button>
+
+          <Button
+            type="button"
+            size="lg"
+            className="min-h-12 shrink-0 px-5 font-bold"
+            onClick={() => setMobileDrawerOpen(true)}
+          >
+            {editingOrder ? 'Xem & Lưu' : 'Giỏ hàng'}
+          </Button>
+        </div>
+      </div>
+
+      {/* Tablet / Mobile Bottom Cart Drawer (mounted only when open) */}
+      {mobileDrawerOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex flex-col justify-end bg-black/50 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Giỏ hàng"
+          onClick={() => setMobileDrawerOpen(false)}
+        >
+          <div
+            className="h-[85dvh] w-full overflow-hidden rounded-t-2xl bg-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <OrderCartPanel
+              {...cartPanelProps}
+              onCloseDrawer={() => setMobileDrawerOpen(false)}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {/* Card Long-Press / Options Modal (Size/Note + Instant Sold-out toggle) */}
+      {optionsItem ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Tùy chọn món ${optionsItem.name}`}
+          onClick={() => setOptionsItem(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-foreground">{optionsItem.name}</h3>
+                <p className="text-sm font-bold text-accent">{formatVnd(optionsItem.priceVnd)}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng tùy chọn"
+                onClick={() => setOptionsItem(null)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-muted"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
             </div>
 
-            {cart.length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">
-                Chạm món bên trái để thêm vào đơn.
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-2.5">
-                {cart.map((line) => (
-                  <li
-                    key={line.item.id}
-                    className="flex flex-col gap-1.5 rounded-lg border border-border p-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{line.item.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatVnd(line.item.priceVnd * line.qty)}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          aria-label={`Giảm ${line.item.name}`}
-                          onClick={() => updateQty(line.item.id, -1)}
-                        >
-                          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                        <span className="w-6 text-center text-sm font-semibold">{line.qty}</span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          aria-label={`Tăng ${line.item.name}`}
-                          onClick={() => updateQty(line.item.id, 1)}
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </div>
-                    <Input
-                      aria-label={`Ghi chú cho ${line.item.name}`}
-                      placeholder="Ghi chú (ít đường, ít đá...)"
-                      value={line.note}
-                      onChange={(e) => updateNote(line.item.id, e.target.value)}
-                      className="h-9 text-xs"
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="border-t border-border pt-3">
-              <div className="mb-3 flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Tạm tính ({tableLabel})</span>
-                <span className="text-base font-bold">{formatVnd(cartTotalVnd)}</span>
+            {optionsItem.isActive ? (
+              <div className="mt-4 space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Thêm nhanh kèm ghi chú / Size / Topping
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_NOTE_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() =>
+                        setOptionsNote((prev) =>
+                          prev.toLowerCase().includes(chip.toLowerCase())
+                            ? prev
+                            : prev.trim()
+                              ? `${prev.trim()}, ${chip}`
+                              : chip,
+                        )
+                      }
+                      className="min-h-10 rounded-full border border-border bg-background px-3 text-xs font-semibold hover:border-primary hover:bg-muted"
+                    >
+                      + {chip}
+                    </button>
+                  ))}
+                </div>
+                <Input
+                  placeholder="Ghi chú riêng (vd: ít đường, thêm kem cheese)..."
+                  value={optionsNote}
+                  onChange={(e) => setOptionsNote(e.target.value)}
+                  className="min-h-11"
+                />
+                <Button
+                  type="button"
+                  className="min-h-11 w-full"
+                  onClick={() => {
+                    handleAddItem(optionsItem, optionsNote);
+                    setOptionsItem(null);
+                  }}
+                >
+                  Thêm vào giỏ
+                </Button>
               </div>
+            ) : null}
+
+            <div className="mt-4 border-t border-border pt-4">
               <Button
                 type="button"
-                className="w-full"
-                size="lg"
-                disabled={cart.length === 0 || isSubmitting}
-                onClick={() => void handleSubmitOrder()}
+                variant={optionsItem.isActive ? 'destructive' : 'outline'}
+                className="min-h-11 w-full"
+                disabled={togglingSoldOutId === optionsItem.id}
+                onClick={() => void handleToggleSoldOut(optionsItem)}
               >
-                <Send className="h-4 w-4" aria-hidden="true" />
-                {isSubmitting ? 'Đang gửi...' : `Gửi đơn (${tableLabel})`}
+                {optionsItem.isActive ? (
+                  <>
+                    <Ban className="h-4 w-4" aria-hidden="true" />
+                    Đánh dấu Hết món (tức thì mọi thiết bị)
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    Mở bán lại món này
+                  </>
+                )}
               </Button>
             </div>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </div>
+      ) : null}
     </PageContainer>
   );
 }
