@@ -134,6 +134,7 @@ describe('P10 deployment, backup, monitoring, perf & UAT deliverables', () => {
     for (const target of [5, 10, 20, 50, 100]) {
       expect(executable).toMatch(new RegExp(`target:\\s*${target}\\s*}`));
     }
+    expect(executable).toContain("__ENV.LOAD_ALLOW_HIGH_VUS === '1'");
     expect(executable).toMatch(/http_req_duration:\s*\[\s*'p\(95\)<1500'\s*\]/);
     expect(executable).toMatch(/http_req_failed:\s*\[\s*'rate<0\.01'\s*\]/);
     expect(executable).toContain('/rest/v1/rpc/submit_order');

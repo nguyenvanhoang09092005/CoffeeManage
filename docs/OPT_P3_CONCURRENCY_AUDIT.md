@@ -73,3 +73,19 @@ listOrders limit50; KDS chỉ lấy cột hiển thị/trạng thái/items + men
 API chỉ dùng supabase-js/PostgREST, không có pool pg trực tiếp: Supavisor6543/pool≤10 **không áp dụng** cho runtime API. pg trong scripts đo tải/migration chỉ dùng một PgClient, không phải pool app.
 
 Bước3 CI PASS:183web/100API/70scripts/563SQL +3 concurrency groups,RLS50; bundle186,8/236,8/299,6KB. Test mới: coalesced verified token TTL/expiry/user-token eviction; hai verified user chung IP không chặn lẫn nhau. Không cam kết thu hồi tức thì trên replica khác trước5s.
+
+## Bước 4: stepped load và thundering herd
+
+`tests/perf/run-stepped-load.mjs` mặc định chỉ chạy 5→10→20 VU, mỗi bậc 60 giây; 50/100 VU cần cờ `LOAD_ALLOW_HIGH_VUS=1`. Runner tạo marker cooldown 30 phút, chỉ dùng branch `loadtest_branch_<runId>`, chạy herd trước các bậc tải và dọn theo đúng branch id.
+
+Một lần chạy duy nhất `mxvqn9aq_e0d5` (11:03:53–11:08:07 UTC) đạt:
+
+| VU | p95 HTTP | 5xx/mạng | DB peak | Realtime kết nối | RT delivery p95 |
+|---:|---:|---:|---:|---:|---:|
+| 5 | 782,13ms | 0/0 | 26/60 | 5/5 | 24.615,70ms |
+| 10 | 567,16ms | 0/0 | 20/60 | 10/10 | 23.608,63ms |
+| 20 | 584,73ms | 0/0 | 25/60 | 20/20 | 20.428,61ms |
+
+20 client đồng thời cho `submit_order`, `advance_order`, `pay_and_complete_order`, `receive_goods`, `punch` đều 20/20 HTTP 2xx; invariant một order/một payment/một punch/một receive và tồn không âm đều `true`. Cleanup xác nhận `branches=0`, `orders=0`, `profiles=0`, `extraLeftovers=0`, `authUsers=0`, 9/9 immutable trigger enabled. Raw evidence: `tmp/LOAD_TEST_REPORT_V2.json`; báo cáo: `docs/LOAD_TEST_REPORT_V2.md`.
+
+Tiêu chí OPT-P3: sustained20, zero5xx, connectionsUnder42, herd và cleanup đều `true`. Rủi ro còn lại là Realtime delivery p95 vẫn 20,43 giây ở 20 VU dù HTTP p95 đạt SLA; egress/fan-out cần đo lại khi đổi region/gói. RTT khoảng 240ms tới eu-west-1 là giới hạn vùng mạng. Không chạy 50/100 VU trong lần này theo quyết định đã duyệt.
