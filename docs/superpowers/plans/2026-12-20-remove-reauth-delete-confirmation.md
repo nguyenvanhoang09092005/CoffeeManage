@@ -68,5 +68,5 @@
 
 - [x] Record changed files, tests, and remaining infrastructure-dependent work.
 - [x] Run the required verification commands and inspect `git diff`.
-- [ ] Commit only the phase files with a focused message.
-- [ ] Run `graphify update .` and record the next task.
+- [x] Commit only the phase files with a focused message.
+- [x] Run `graphify update .` and record the next task.
