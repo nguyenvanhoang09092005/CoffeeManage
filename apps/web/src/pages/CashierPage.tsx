@@ -28,6 +28,7 @@ import type {
   PaymentRecord,
 } from '../features/operations/types';
 import { buildVietQrPayload } from '../features/operations/vietqr';
+import { mergeOrdersByUpdatedAt } from '../features/operations/order-merge';
 
 const VndAmountSchema = z.coerce
   .number()
@@ -71,7 +72,11 @@ export default function CashierPage() {
   const ordersQuery = useQuery<OrderRecord[]>({
     queryKey: ['cashier-orders', branchId],
     enabled: Boolean(branchId),
-    queryFn: () => client.listOrders(branchId, ['served', 'paid']),
+    queryFn: async () => {
+      const rows = await client.listOrders(branchId, ['served', 'paid']);
+      const current = queryClient.getQueryData<OrderRecord[]>(['cashier-orders', branchId]) ?? [];
+      return mergeOrdersByUpdatedAt(current, rows);
+    },
   });
 
   const paymentsQuery = useQuery<PaymentRecord[]>({

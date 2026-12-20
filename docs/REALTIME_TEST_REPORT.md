@@ -163,3 +163,9 @@ Runner cũ `tests/perf/run-stepped-load.mjs` đặt mốc gửi trước HTTP `s
 | Báo cáo | `report_refresh_log`/`orders` Realtime + fallback | `Cập nhật hh:mm:ss` |
 
 `useRefreshFallback` phát sự kiện trạng thái và `BackgroundSyncIndicator` hiển thị nhỏ “Đang đồng bộ…” khi refetch nền, không che nội dung. Nút `Thử lại` chỉ còn trong banner lỗi để khôi phục request thất bại, không phải refresh định kỳ. Fallback dừng khi tab ẩn và chạy lại khi focus/online.
+
+## Sau OPT-P4 Bước 3 — chống stale refetch ghi đè order/KDS
+
+Thêm `mergeOrdersByUpdatedAt` và `mergeOrderEvent`: merge theo `id`, chỉ nhận dòng có `updatedAt` mới hơn hoặc bằng cache hiện tại. KDS và danh sách order cashier dùng cùng utility cho kết quả refetch; callback Realtime và mutation advance cũng qua utility trước khi sort/render. Một response cũ không thể đưa trạng thái đơn từ `ready` về `preparing`.
+
+Test web `order-merge.test.ts` gửi hai response đảo thứ tự và xác nhận UI giữ `ready`; bộ KDS E2E tiếp tục PASS 5/5.

@@ -80,3 +80,7 @@ Các số RT delivery 20–24 giây ở phần trên **không phải** latency I
 Đã rà toàn bộ UI bằng grep. Nút **Làm mới** ở Audit Log, Chi nhánh, Nhân sự, Cài đặt, Kho và **Làm mới số liệu** ở dashboard đã được bỏ. Không có `F5` hoặc `location.reload()` trong luồng nghiệp vụ; màn hình nào cần dữ liệu mới đều có Realtime hoặc fallback visible polling 45 giây kèm focus/online.
 
 `BackgroundSyncIndicator` hiển thị “Đang đồng bộ…” nhỏ khi fallback refetch chạy. Các trang hiển thị `Tự cập nhật · hh:mm:ss` hoặc `Cập nhật hh:mm:ss`; tab ẩn dừng timer, focus/online chạy catch-up. `Thử lại` chỉ giữ cho trạng thái lỗi để người dùng khôi phục request thất bại.
+
+## OPT-P4 B3 — chống ghi đè order/KDS bằng response cũ
+
+KDS và cashier orders nay merge theo `id` và `updatedAt`. Refetch, event Realtime và kết quả mutation đều bỏ qua dòng có timestamp cũ hơn cache; các dòng mới vẫn được hợp nhất thay vì thay cả mảng. Test `order-merge.test.ts` xác nhận hai response về ngược thứ tự vẫn giữ trạng thái mới nhất; KDS E2E 5/5 tiếp tục xanh.
