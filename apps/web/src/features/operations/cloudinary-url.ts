@@ -5,9 +5,15 @@ export const ALLOWED_MENU_IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'webp'] as cons
 export type AllowedMenuImageFormat = (typeof ALLOWED_MENU_IMAGE_FORMATS)[number];
 export const MAX_MENU_IMAGE_BYTES = 20 * 1024 * 1024;
 
+export interface CloudinaryTransformOptions {
+  height?: number;
+  crop?: 'limit' | 'fill';
+}
+
 export function buildCloudinaryMenuUrl(
   rawUrl: string | null | undefined,
   width = 320,
+  options?: CloudinaryTransformOptions,
 ): string | null {
   if (!rawUrl || !rawUrl.trim()) return null;
   let parsed: URL;
@@ -30,8 +36,13 @@ export function buildCloudinaryMenuUrl(
   const prefix = parsed.pathname.slice(0, markerIndex + UPLOAD_MARKER.length);
   const rest = parsed.pathname.slice(markerIndex + UPLOAD_MARKER.length);
 
-  if (rest.startsWith('f_auto,q_auto')) {
+  if (rest.startsWith('f_auto,q_auto') || rest.startsWith('w_')) {
     return `${parsed.origin}${prefix}${rest}`;
+  }
+
+  if (options?.crop === 'fill' && options.height) {
+    const safeHeight = Math.max(64, Math.min(1200, Math.trunc(options.height)));
+    return `${parsed.origin}${prefix}w_${safeWidth},h_${safeHeight},c_fill,f_auto,q_auto/${rest}`;
   }
 
   return `${parsed.origin}${prefix}f_auto,q_auto,w_${safeWidth},c_limit/${rest}`;

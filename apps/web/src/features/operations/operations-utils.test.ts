@@ -11,6 +11,9 @@ describe('P3 operations utilities', () => {
     expect(buildCloudinaryMenuUrl(raw, 320)).toBe(
       'https://res.cloudinary.com/demo-cafe/image/upload/f_auto,q_auto,w_320,c_limit/v1700000000/cafe-erp/menu/b1/latte.jpg',
     );
+    expect(buildCloudinaryMenuUrl(raw, 600, { height: 450, crop: 'fill' })).toBe(
+      'https://res.cloudinary.com/demo-cafe/image/upload/w_600,h_450,c_fill,f_auto,q_auto/v1700000000/cafe-erp/menu/b1/latte.jpg',
+    );
 
     expect(buildCloudinaryMenuUrl('https://evil.example/a.jpg', 320)).toBeNull();
     expect(buildCloudinaryMenuUrl('javascript:alert(1)', 320)).toBeNull();

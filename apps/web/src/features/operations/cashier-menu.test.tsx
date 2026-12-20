@@ -386,7 +386,65 @@ describe('P3 Cashier (cash + VietQR + cash shifts + 58/80mm receipt + mock invoi
     fireEvent.click(screen.getByRole('button', { name: /^thêm món$/i }));
 
     const itemImg = await screen.findByAltText('Trà đào cam sả');
-    expect(itemImg.getAttribute('src')).toContain('f_auto,q_auto,w_320,c_limit');
+    expect(itemImg.getAttribute('src')).toContain('w_600,h_450,c_fill,f_auto,q_auto');
     expect(itemImg.getAttribute('loading')).toBe('lazy');
+    expect(itemImg.getAttribute('width')).toBe('600');
+    expect(itemImg.getAttribute('height')).toBe('450');
+  });
+
+  it('supports menu search, category chips, list/grid view toggle, and right-side edit drawer', async () => {
+    const state = createCashierMockState();
+    state.menuItems.push(
+      {
+        id: 'm-1',
+        branchId: BRANCH_1,
+        categoryId: 'cat-1',
+        category: 'Cà phê',
+        name: 'Cà phê sữa đá',
+        priceVnd: 29000,
+        imageUrl: null,
+        isActive: true,
+      },
+      {
+        id: 'm-2',
+        branchId: BRANCH_1,
+        categoryId: null,
+        category: null,
+        name: 'Bánh sừng bò',
+        priceVnd: 45000,
+        imageUrl: null,
+        isActive: false,
+      },
+    );
+
+    renderWithProviders(<MenuManagePage />, 'manager', state.client);
+
+    // Wait for items to render
+    expect(await screen.findByText('Cà phê sữa đá')).toBeInTheDocument();
+    expect(screen.getByText('Bánh sừng bò')).toBeInTheDocument();
+
+    // Filter by category chip "Cà phê"
+    fireEvent.click(screen.getByRole('tab', { name: /cà phê/i }));
+    expect(screen.getByText('Cà phê sữa đá')).toBeInTheDocument();
+    expect(screen.queryByText('Bánh sừng bò')).not.toBeInTheDocument();
+
+    // Reset back to All and switch to list view
+    fireEvent.click(screen.getByRole('tab', { name: /tất cả/i }));
+    fireEvent.click(screen.getByRole('button', { name: /xem dạng danh sách/i }));
+    expect(screen.getByRole('table')).toBeInTheDocument();
+
+    // Open edit drawer and update price
+    fireEvent.click(screen.getByRole('button', { name: /sửa món cà phê sữa đá/i }));
+    const drawer = await screen.findByRole('dialog', { name: /chỉnh sửa món cà phê sữa đá/i });
+    expect(drawer).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/giá bán \(vnd\)/i, { selector: '#drawer-item-price' }), {
+      target: { value: '32000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /lưu thay đổi/i }));
+
+    await waitFor(() => {
+      expect(state.menuItems[0]?.priceVnd).toBe(32000);
+    });
   });
 });
