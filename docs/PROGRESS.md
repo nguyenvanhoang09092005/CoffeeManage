@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **UI-WIDE-LAYOUT hoàn tất trên nhánh `feat/ui-wide-layout` — layout rộng `max-w-[1760px]` (`PageContainer`/`PageHeader`/`EmptyState`/`ToggleSwitch`), sidebar thu gọn nhớ `localStorage`, thiết kế lại `/manager/menu` (ảnh 4:3 Cloudinary `w_600,h_450,c_fill`, chip nhóm, drawer sửa món, phân trang), đồng bộ 18 trang**
-- **Task kế tiếp (đúng 1 việc):** Review/merge `feat/ui-wide-layout` vào `main`; chờ người dùng giao việc mới
+- Phase hiện tại: **ORDER-REDESIGN hoàn tất trên nhánh `feat/order-redesign` — thiết kế lại `/staff/order` (thẻ ảnh 4:3 lớn, placeholder theo nhóm, tìm kiếm không dấu `/`+`Enter`, giỏ hàng sticky + drawer mobile, báo hết món realtime), sửa đơn chưa thanh toán (`0023`, optimistic locking, idempotency, delta KDS, audit), bật/tắt KDS theo chi nhánh (`branches.kds_enabled` + `/ops/kds-setting` cache/ETag)**
+- **Task kế tiếp (đúng 1 việc):** Review/merge `feat/order-redesign` vào `main` (lượt sau: sơ đồ bàn & ca thu ngân)
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase

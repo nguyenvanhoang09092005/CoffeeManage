@@ -98,5 +98,37 @@ export default function () {
     'order created (200/201)': (r) => r.status === 200 || r.status === 201,
   });
 
+  // 3. Edit unpaid order (25% of iterations: add delta item with optimistic locking + idempotency)
+  if (orderRes.status === 200 && __ITER % 4 === 0) {
+    try {
+      const created = JSON.parse(orderRes.body);
+      if (created && created.id) {
+        const editPayload = JSON.stringify({
+          p_order_id: created.id,
+          p_expected_version: created.version || 1,
+          p_idempotency_key: uuidV4(),
+          p_table_label: null,
+          p_operations: [
+            {
+              op: 'add',
+              menu_item_id: __ENV.MENU_ITEM_ID || '00000000-0000-0000-0000-000000000101',
+              qty: 1,
+              note: 'delta-k6',
+            },
+          ],
+        });
+        const editRes = http.post(`${BASE_URL}/rest/v1/rpc/edit_order`, editPayload, {
+          headers,
+          tags: { endpoint: 'edit_order' },
+        });
+        check(editRes, {
+          'order edited (200)': (r) => r.status === 200,
+        });
+      }
+    } catch {
+      // ignore JSON parse errors
+    }
+  }
+
   sleep(0.5);
 }

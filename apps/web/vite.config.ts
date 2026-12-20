@@ -195,12 +195,31 @@ export default defineConfig(({ mode }) => {
               return 'feature-attendance';
             }
             if (
-              norm.includes('/src/pages/OrderPage') ||
-              norm.includes('/src/pages/KdsPage') ||
-              norm.includes('/src/pages/CashierPage') ||
-              norm.includes('/src/pages/MenuManagePage')
+              norm.includes('/src/components/PosNavTabs') ||
+              norm.includes('/src/features/operations/format') ||
+              norm.includes('/src/features/operations/use-branch-kds') ||
+              norm.includes('/src/features/operations/order-merge')
             ) {
-              return 'feature-operations';
+              return 'feature-ops-shared';
+            }
+            if (
+              norm.includes('/src/pages/OrderPage') ||
+              norm.includes('/src/features/operations/order/') ||
+              norm.includes('/src/features/operations/order-search')
+            ) {
+              return 'feature-order';
+            }
+            if (norm.includes('/src/pages/KdsPage')) {
+              return 'feature-kds';
+            }
+            if (norm.includes('/src/pages/CashierPage')) {
+              return 'feature-cashier';
+            }
+            if (
+              norm.includes('/src/pages/MenuManagePage') ||
+              norm.includes('/src/features/operations/menu/')
+            ) {
+              return 'feature-menu';
             }
             return undefined;
           },
