@@ -98,4 +98,5 @@ jobs:
         uses: zaproxy/action-baseline@7c4deb10e6261301961c86d65d54a516394f9aed # v0.14.0
         with:
           target: http://172.17.0.1:4000/health
+          allow_issue_writing: false
           fail_action: false
