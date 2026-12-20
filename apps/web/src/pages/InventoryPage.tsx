@@ -121,7 +121,7 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
     void refresh();
   }, [refresh]);
 
-  useRealtimeTables('ops', ['stock_levels', 'stock_shortages', 'purchase_orders', 'stocktakes'], () => void refresh(), isManagerUp);
+  useRealtimeTables('ops', ['stock_levels', 'stock_shortages', 'purchase_orders', 'stocktakes'], () => void refresh(), Boolean(branchId) || isAdmin);
 
   const itemById = useMemo(
     () => new Map(snapshot.items.map((item) => [item.id, item])),

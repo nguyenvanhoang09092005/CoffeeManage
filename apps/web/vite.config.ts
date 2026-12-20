@@ -134,6 +134,8 @@ export default defineConfig(({ mode }) => {
             ) {
               return 'app-core';
             }
+            if (norm.includes('/src/pages/AdminPayrollPage') || norm.includes('/src/pages/StaffPayslipsPage')) return 'feature-admin-payroll';
+            if (norm.includes('/src/pages/AdminUsersPage') || norm.includes('/src/components/admin/')) return 'feature-admin-users';
             if (
               norm.includes('/src/pages/PrivacyPage') ||
               norm.includes('/src/pages/AdminPrivacyPage') ||

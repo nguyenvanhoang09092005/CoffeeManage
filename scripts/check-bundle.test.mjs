@@ -138,7 +138,7 @@ describe('check-bundle per-route budget calculation', () => {
     expect(errors[1]).toContain('Total gzipped bundle size');
   });
 
-  it('passes when initial JS <= 200 KB, all routes <= 250 KB, and total <= 300 KB', () => {
+  it('passes when initial JS <= 200 KB, all routes <= 250 KB, and total <= 330 KB', () => {
     const routes = computeRouteBudgets(sampleManifest, sampleSizes);
     const errors = evaluateBundleReport({
       initialJsGzipBytes: 160 * KB,
@@ -152,6 +152,11 @@ describe('check-bundle per-route budget calculation', () => {
   it('exposes the documented budget constants', () => {
     expect(MAX_INITIAL_JS_GZIP_BYTES).toBe(200 * KB);
     expect(MAX_ROUTE_GZIP_BYTES).toBe(250 * KB);
-    expect(MAX_TOTAL_GZIP_BYTES).toBe(300 * KB);
+    expect(MAX_TOTAL_GZIP_BYTES).toBe(330 * KB);
+  });
+
+  it('keeps initial 200KB and each route 250KB even with the approved 330KB whole-app budget', () => {
+    expect(evaluateBundleReport({ initialJsGzipBytes: 201 * KB, totalGzipBytes: 320 * KB, routes: [{ name: 'admin', gzipBytes: 251 * KB }] })).toHaveLength(2);
+    expect(evaluateBundleReport({ initialJsGzipBytes: 200 * KB, totalGzipBytes: 330 * KB, routes: [{ name: 'admin', gzipBytes: 250 * KB }] })).toEqual([]);
   });
 });

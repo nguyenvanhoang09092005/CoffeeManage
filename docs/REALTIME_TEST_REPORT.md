@@ -112,3 +112,26 @@
 | 6 | [`06_inventory_update.png`](audit/evidence/realtime/06_inventory_update.png) | Kho nguyên liệu tự đồng bộ `700 ml` trên cả 2 phiên sau `2,285 ms` và hiện cảnh báo dưới mức tối thiểu |
 | 7 | [`07_reconnect.png`](audit/evidence/realtime/07_reconnect.png) | KDS (Browser B) tự reconnect (`157 ms`) và resync đơn `Bàn 5` sau `1,173 ms` không reload |
 | 8 | [`08_connection_status.png`](audit/evidence/realtime/08_connection_status.png) | Badge trạng thái kết nối Realtime (`Trực tuyến`) trên header |
+
+## Sau OPT-P2 — OPT-P3 Bước 0
+
+Live dev `2026-12-20T09:46:59Z–09:53:00Z`: **10/10 PASS**, publication đúng `alerts,cash_shifts,orders,report_refresh_log,stock_shortages`. Runner `tests/e2e-live/run-realtime-e2e.mjs`, kết quả thô ở `tmp/realtime-e2e-results.json` (fixture tổng hợp). TLS cleanup xác minh bằng CA Supabase chính thức qua `NODE_EXTRA_CA_CERTS`; không tắt xác minh TLS.
+
+| Test | Kết quả | Thời gian / bằng chứng |
+|---|---|---|
+| RT-SEC-08 | PASS | Đúng 5 bảng trước/sau |
+| T2 POS→KDS | PASS | 2.570ms; orders WAL |
+| T3 KDS→Cashier | PASS | 1.388ms, 1 dòng đơn |
+| T4 Thanh toán→Dashboard | PASS | 4.691ms; replay vẫn 1 payment 45.000 VND |
+| T5 Kho 2 phiên | PASS | 41.864ms; 700ml tự hiện, 0 WAL stock_levels; polling |
+| T6 Chấm công | PASS | 39.102ms; 1 punch, Manager tự thấy, role/RLS chặn |
+| T7 Reconnect | PASS | Resync 642ms |
+| T8 Multi-tab | PASS | 85 requests/14 navigation; heap +1,2MB |
+| MENU-POLL | PASS | 44.962ms, không cần reload |
+| RT-SEC-06 | PASS | UI 45.349ms gồm mạng/render; API từ chối ngay sau khóa |
+
+T5/T6/menu chấp nhận polling ≤45s + 10s dung sai, không đòi event từ bảng đã prune. Trong lần đo T5 hiện cả hai UI trước bước reload kiểm tra bổ sung; runner cuối đã bỏ reload bổ sung để tránh che dữ liệu cũ. T6 không yêu cầu staff có kênh Realtime khi domain chỉ polling. Sửa thiếu fallback kho staff bằng `Boolean(branchId)||isAdmin`. Thu hồi khi tab ẩn sẽ kiểm khi focus, không cam kết timer nền bị browser throttle.
+
+Cleanup: 0 e2e branches/profiles/authUsers/menuItems/orders; 9/9 trigger phục hồi; số business rows về baseline trước test. Không chạy tải trong bước này.
+
+CI PASS: 180 web, 98 API, 70 scripts, 556 SQL assertions + concurrency, RLS49. Budget theo duyệt: initial200KB/route250KB/total330KB. Admin users/payroll tách riêng; build initial185,2KB, route nặng nhất235,1KB, total297,9KB. Không suy ra độ trễ <1,5s ở 20 VUs từ các test chức năng này.

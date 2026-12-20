@@ -19,6 +19,7 @@ const CHROME_PATH = fs.existsSync('C:\\Program Files\\Google\\Chrome\\Applicatio
 
 const EVIDENCE_DIR = path.resolve('docs/audit/evidence/realtime');
 const RESULTS_JSON = path.resolve('tmp/realtime-e2e-results.json');
+const POLLING_DEADLINE_MS = 55000; // <=45s polling + transport/render tolerance
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 fs.mkdirSync(path.dirname(RESULTS_JSON), { recursive: true });
 
@@ -304,6 +305,8 @@ async function main() {
 
     await cleanupE2eData({ verbose: false });
     report.baseline.before = await queryDbBaseline(resolved.databaseUrl);
+    const retained = ['alerts','cash_shifts','orders','report_refresh_log','stock_shortages'];
+    report.tests.push({ id: 'RT-SEC-08', name: 'Exact five-table publication', status: JSON.stringify(report.baseline.before.publicationTables) === JSON.stringify(retained) ? 'PASS' : 'FAIL', actual: report.baseline.before.publicationTables.join(', ') });
     console.log('Baseline before:', JSON.stringify(report.baseline.before));
 
     const fx = await provisionE2eFixtures();
@@ -620,8 +623,6 @@ async function main() {
       telB.reset();
       await pageA.goto('http://localhost:5173/staff/inventory', { waitUntil: 'networkidle' });
       await pageB.goto('http://localhost:5173/manager/inventory', { waitUntil: 'networkidle' });
-      await waitForRealtimeStatus(pageA, 'connected', 10000);
-      await waitForRealtimeStatus(pageB, 'connected', 10000);
       await pageA.waitForTimeout(800);
 
       // Prepare PO via adminApi RPC, receive 1500ml then waste 800ml (leaving 700ml < min_qty 1000ml -> low stock alert)
@@ -662,7 +663,7 @@ async function main() {
       let invAutoSyncedB = false;
       let invLatencyMs = null;
       const invWaitStart = Date.now();
-      while (Date.now() - invWaitStart < 5000) {
+      while (Date.now() - invWaitStart < POLLING_DEADLINE_MS) {
         const textA = await pageA.locator('main').innerText().catch(() => '');
         const textB = await pageB.locator('main').innerText().catch(() => '');
         if (textA.includes('700')) invAutoSyncedA = true;
@@ -675,9 +676,7 @@ async function main() {
       }
       if (invLatencyMs === null) invLatencyMs = Date.now() - tInv;
 
-      // Reload Browser B to verify low-stock alert rendering in UI (separate from realtime check)
-      await pageB.reload({ waitUntil: 'networkidle' });
-      await pageB.waitForTimeout(1000);
+      // Verify the same automatically updated UI, without a reload that could mask stale data.
       const reloadedTextB = await pageB.locator('main').innerText().catch(() => '');
       const lowStockAlertRendered = /Sắp hết|Dưới mức tối thiểu|Thiếu|700/i.test(reloadedTextB);
       await pageB.screenshot({ path: path.join(EVIDENCE_DIR, '06_inventory_update.png'), fullPage: true });
@@ -690,7 +689,7 @@ async function main() {
         id: 'T5',
         name: 'Inventory Receive/Waste, Two-Session Sync & Low-Stock Alert',
         scenario: 'Mở kho trên Browser A (/staff/inventory) & Browser B (/manager/inventory). Nhập 1500ml và xuất hao hụt 800ml (còn 700ml < mức tối thiểu 1000ml).',
-        expected: 'Tồn kho cập nhật tự động trên cả 2 phiên không reload, hiển thị cảnh báo thiếu hàng.',
+        expected: 'Tồn kho/cảnh báo tự cập nhật qua polling ≤45s + 10s dung sai, không reload và không đòi stock_levels WAL.',
         actual: `DB stock_levels=${lvl?.qty_base}ml (đúng 700ml). Realtime auto-sync không reload: BrowserA=${invAutoSyncedA}, BrowserB=${invAutoSyncedB} (WS stock_levels/stock_shortages events=${wsStockEvents.length}). Sau reload Browser B: cảnh báo thiếu hàng hiển thị=${lowStockAlertRendered}.`,
         status: Number(lvl?.qty_base) === 700 && invAutoSyncedA && invAutoSyncedB && lowStockAlertRendered ? 'PASS' : 'FAIL',
         latencyMs: invLatencyMs,
@@ -713,7 +712,6 @@ async function main() {
       telB.reset();
       await pageB.goto('http://localhost:5173/manager/attendance', { waitUntil: 'networkidle' });
       await pageA.goto('http://localhost:5173/staff/attendance', { waitUntil: 'networkidle' });
-      await waitForRealtimeStatus(pageA, 'connected', 10000);
       await waitForRealtimeStatus(pageB, 'connected', 10000);
       await pageB.waitForTimeout(800);
 
@@ -745,7 +743,7 @@ async function main() {
       let mgrAutoUpdated = false;
       let attLatencyMs = null;
       const attStart = Date.now();
-      while (Date.now() - attStart < 5000) {
+      while (Date.now() - attStart < POLLING_DEADLINE_MS) {
         const textB = await pageB.locator('main').innerText().catch(() => '');
         if (textB.includes(fx.users.staff.fullName) || textB.includes(staffIdPrefix)) {
           mgrAutoUpdated = true;
@@ -779,7 +777,7 @@ async function main() {
         id: 'T6',
         name: 'Attendance Realtime & Role Access Control',
         scenario: 'Browser A (Staff /staff/attendance) đăng ký thiết bị và chấm công vào (GPS tại chi nhánh); Browser B (Manager /manager/attendance) quan sát không reload; kiểm tra Staff bị chặn route quản lý & bảng nhạy cảm.',
-        expected: 'Chấm công ghi nhận hợp lệ, Manager tự thấy cập nhật không reload, Staff bị chặn route nhạy cảm & dữ liệu nhạy cảm.',
+        expected: 'Chấm công hợp lệ, Manager tự cập nhật polling ≤45s + 10s dung sai, Staff bị chặn route và dữ liệu nhạy cảm.',
         actual: `UI punchPerformed=${punchPerformed}, DB punches=${punchCount}. Manager auto-update không reload=${mgrAutoUpdated} sau ${attLatencyMs}ms (WS attendance_punches/devices/alerts events=${wsAttEventsB.length}). Role guard: chặn /manager/attendance=${blockedMgrRoute}, chặn /admin/payroll=${blockedAdminRoute}, RLS chặn employee_sensitive_profiles & audit_log=${rlsBlockedSensitive}.`,
         status: punchCount >= 1 && mgrAutoUpdated && blockedMgrRoute && blockedAdminRoute && rlsBlockedSensitive ? 'PASS' : 'FAIL',
         latencyMs: attLatencyMs,
@@ -933,6 +931,25 @@ async function main() {
       });
     }
 
+    // Menu is intentionally not streamed after OPT-P2.
+    await pageA.goto('http://localhost:5173/staff/order', { waitUntil: 'networkidle' });
+    const renamed = `${menuItem.name}_poll`;
+    const menuStart = Date.now();
+    const menuUpdate = await adminDb.from('menu_items').update({ name: renamed }).eq('id', menuItem.id);
+    if (menuUpdate.error) throw menuUpdate.error;
+    let menuSynced = false;
+    try { await pageA.getByRole('button', { name: new RegExp(renamed) }).waitFor({ timeout: POLLING_DEADLINE_MS }); menuSynced = true; } catch { /* report failure */ }
+    report.tests.push({ id: 'MENU-POLL', name: 'Menu changes via bounded polling', status: menuSynced ? 'PASS' : 'FAIL', latencyMs: Date.now() - menuStart });
+
+    const staffToken = (await staffApi.auth.getSession()).data.session.access_token;
+    const revokedAt = Date.now();
+    const lockResult = await adminDb.from('profiles').update({ is_active: false }).eq('id', fx.users.staff.id);
+    if (lockResult.error) throw lockResult.error;
+    const denied = await fetch('http://127.0.0.1:3001/payroll/payslips/me', { headers: { authorization: `Bearer ${staffToken}` } });
+    let loggedOut = false;
+    try { await pageA.waitForURL('**/login', { timeout: POLLING_DEADLINE_MS }); loggedOut = true; } catch { /* report failure */ }
+    report.tests.push({ id: 'RT-SEC-06', name: 'Profile revocation polling and immediate API denial', status: loggedOut && [401,403].includes(denied.status) ? 'PASS' : 'FAIL', latencyMs: Date.now() - revokedAt, apiStatus: denied.status });
+
     await ctxA.close();
     await ctxB.close();
   } finally {
@@ -957,7 +974,7 @@ async function main() {
       console.log(`[${t.status}] ${t.id} ${t.name} (latency=${t.latencyMs ?? 'N/A'}ms)`);
     }
   }
-  process.exit(0);
+  process.exit(report.cleanupError || report.tests.some(t => t.status !== 'PASS') ? 1 : 0);
 }
 
 main().catch((err) => {

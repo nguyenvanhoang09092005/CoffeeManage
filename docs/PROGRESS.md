@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **OPTIMIZE-SERIES: OPT-P2 Realtime pruning hoàn tất**
-- **Task kế tiếp (đúng 1 việc):** DỪNG sau OPT-P2, chờ người dùng giao OPT-P3; không tự triển khai OPT-P3–P6, không DROP bảng/MV/function/index
+- Phase hiện tại: **OPT-P3 — Bước 0 xong (10/10 realtime live + CI xanh)**
+- **Task kế tiếp (đúng 1 việc):** Bước 1 điều tra 6 UPDATE/orders và throttle fast report refresh; sau CI xanh commit riêng → Bước 2 guarded writes; không làm OPT-P4–P6
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase
@@ -24,7 +24,7 @@
 - [x] PHASE1-REAUTH-DELETE: bỏ gate mật khẩu 5 phút khỏi admin/manager writes và payroll approve/lock (vẫn giữ role + AAL2 + RLS/audit), thêm `ConfirmDeleteDialog` cho mọi nút xóa dữ liệu ở nhân sự, chi nhánh và lịch; `96/96` API + `176/176` web tests, typecheck/build/lint xanh (`phase1-reauth-delete-done`)
 - [x] OPT-P0: `DB_AUDIT_BEFORE_CLEANUP.md`; live READ ONLY 49 bảng/9 MV/169 index/96 function/93 trigger/68 policy/21 Realtime; refs+nút+route AAL2+2 test web mới; `npm run ci` PASS (176 web/96 API/69 scripts/553 SQL/RLS49); chưa DROP
 - [x] OPT-P2: `0019` dev 21→5 publication (orders/cash_shifts/stock_shortages/alerts/report_refresh_log), fallback 30–45s+focus, 6 đơn fixture dọn sạch; export audit+manager stale test; `REALTIME_PRUNING.md`; CI 180web/98API/69scripts/556SQL/RLS49 PASS
-- [ ] OPT-P3: Chịu tải Supabase Free + thundering herd
+- [ ] OPT-P3: B0 regression/polling45s + bundle330/admin split; B1 update/refresh; B2 guarded writes; B3 API RTT/limits; B4 1 lần tải5/10/20 (chỉ sau B0–B3 xanh)
 - [ ] OPT-P4: Auto-refresh/Realtime tiết kiệm tài nguyên
 - [ ] OPT-P5: Chuyển trang tức thì + navigation performance
 - [ ] OPT-P6: Rà soát nút/chức năng + E2E song song

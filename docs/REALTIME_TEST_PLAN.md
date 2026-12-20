@@ -1,7 +1,11 @@
 # REALTIME TEST PLAN & VERIFICATION REPORT — CoffeeManage
 
-- **Ngày cập nhật:** 2026-12-19
+- **Ngày cập nhật:** 2026-12-20 — Sau OPT-P2
 - **Phạm vi kiểm thử:** Unit tests, React integration tests, migration static security tests, TypeScript typecheck, ESLint, production build, bundle budget và secrets scan.
+
+Sau OPT-P2: T5 (receive/waste), T6 (chấm công) và menu dùng polling ≤45s + 10s dung sai mạng/render, không đòi WAL event từ bảng đã prune. Order/payment vẫn invalidation từ orders. RT-SEC-06: UI thu hồi khi focus/poll ≤45s, API từ chối phiên bị khóa ngay (OPT-P3 cache nếu bật có lifecycle eviction và trần 5s). RT-SEC-08: publication đúng orders/cash_shifts/stock_shortages/alerts/report_refresh_log, không phải 21 bảng. Live runner trả exit !=0 khi có case FAIL hoặc cleanup lỗi.
+
+Bundle gate: initial ≤200KB, từng route ≤250KB, total ≤330KB theo quyết định OPT-P3; test giữ chặt hai ngưỡng đầu dù total được nới. Tách admin-users/admin-payroll/admin-other theo probe OPT-P2.
 
 ---
 
