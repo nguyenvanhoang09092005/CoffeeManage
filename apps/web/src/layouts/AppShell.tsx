@@ -1,6 +1,15 @@
-import { Coffee, Menu, UserCircle2, X } from 'lucide-react';
-import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import {
+  Coffee,
+  Maximize2,
+  Menu,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  UserCircle2,
+  X,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/auth-context';
 import { getRoleLabel } from '../auth/role-home';
 import { Badge } from '../components/ui/badge';
@@ -10,10 +19,30 @@ import type { RealtimeConnectionStatus } from '../realtime/realtime-types';
 import { getDrawerNavForRole, getPrimaryNavForRole, getSidebarNavForRole } from './navigation';
 
 const ROUTE_INTENT_EVENT = 'coffeemanage:route-intent';
+const SIDEBAR_COLLAPSED_KEY = 'coffeemanage.sidebar.collapsed';
+const RAPID_OP_ROUTES = new Set(['/staff/kds', '/staff/cashier']);
 
 function requestRoutePrefetch(to: string): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent<string>(ROUTE_INTENT_EVENT, { detail: to }));
+}
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSidebarCollapsed(collapsed: boolean): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
+    }
+  } catch {
+    // ignore storage errors in restricted environments
+  }
 }
 
 const RT_STATUS_META: Record<RealtimeConnectionStatus, readonly [string, string]> = {
@@ -29,42 +58,92 @@ export interface AppShellProps {
 
 export function AppShell({ appEnv }: AppShellProps) {
   const { state } = useAuth();
+  const location = useLocation();
   const realtimeStatus = useRealtimeStatus();
   const rtMeta = RT_STATUS_META[realtimeStatus];
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [sidebarHidden, setSidebarHidden] = useState(false);
   const profile = state.profile;
+
+  const isRapidOpRoute = RAPID_OP_ROUTES.has(location.pathname);
+
+  useEffect(() => {
+    if (!isRapidOpRoute && sidebarHidden) {
+      setSidebarHidden(false);
+    }
+  }, [isRapidOpRoute, sidebarHidden]);
 
   if (!profile) {
     return null;
   }
 
   const isManagement = profile.role === 'admin' || profile.role === 'manager';
+  const showDesktopSidebar = isManagement && !sidebarHidden;
   const bottomTabs = getPrimaryNavForRole(profile.role);
   const sidebarItems = getSidebarNavForRole(profile.role);
   const drawerItems = getDrawerNavForRole(profile.role);
+
   const prefetchOnIntent = (to: string) => {
     requestRoutePrefetch(to);
   };
 
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      writeSidebarCollapsed(next);
+      return next;
+    });
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground md:flex-row">
-      {isManagement ? (
-        <aside className="no-print hidden border-r border-border bg-card md:flex md:w-60 md:shrink-0 md:flex-col">
-          <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-on-primary">
-              <Coffee className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold leading-tight">Cafe ERP</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {getRoleLabel(profile.role)}
-              </p>
-            </div>
+      {showDesktopSidebar ? (
+        <aside
+          aria-label="Thanh điều hướng bên"
+          className={cn(
+            'no-print hidden border-r border-border bg-card transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col',
+            sidebarCollapsed ? 'md:w-16' : 'md:w-60',
+          )}
+        >
+          <div
+            className={cn(
+              'flex h-14 items-center border-b border-border',
+              sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3.5',
+            )}
+          >
+            {!sidebarCollapsed ? (
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-on-primary">
+                  <Coffee className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold leading-tight">Cafe ERP</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {getRoleLabel(profile.role)}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+              aria-expanded={!sidebarCollapsed}
+              title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
 
           <nav
             aria-label="Menu quản lý"
-            className="flex flex-1 flex-col gap-1 p-3"
+            className="flex flex-1 flex-col gap-1 overflow-y-auto p-2"
           >
             {sidebarItems.map((item) => {
               const Icon = item.icon;
@@ -72,12 +151,15 @@ export function AppShell({ appEnv }: AppShellProps) {
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  title={sidebarCollapsed ? item.label : undefined}
+                  aria-label={sidebarCollapsed ? item.label : undefined}
                   onMouseEnter={() => prefetchOnIntent(item.to)}
                   onFocus={() => prefetchOnIntent(item.to)}
                   onTouchStart={() => prefetchOnIntent(item.to)}
                   className={({ isActive }) =>
                     cn(
-                      'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150',
+                      'flex min-h-10 items-center rounded-lg text-sm font-medium transition-colors duration-150',
+                      sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3',
                       isActive
                         ? 'bg-primary text-on-primary'
                         : 'text-foreground hover:bg-muted',
@@ -85,21 +167,24 @@ export function AppShell({ appEnv }: AppShellProps) {
                   }
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{item.label}</span>
+                  {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
                 </NavLink>
               );
             })}
           </nav>
 
-          <div className="border-t border-border p-3">
+          <div className="border-t border-border p-2">
             <NavLink
               to="/account"
+              title={sidebarCollapsed ? profile.fullName || 'Tài khoản' : undefined}
+              aria-label={sidebarCollapsed ? profile.fullName || 'Tài khoản' : undefined}
               onMouseEnter={() => prefetchOnIntent('/account')}
               onFocus={() => prefetchOnIntent('/account')}
               onTouchStart={() => prefetchOnIntent('/account')}
               className={({ isActive }) =>
                 cn(
-                  'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150',
+                  'flex min-h-10 items-center rounded-lg text-sm font-medium transition-colors duration-150',
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3',
                   isActive
                     ? 'bg-primary text-on-primary'
                     : 'text-foreground hover:bg-muted',
@@ -107,14 +192,16 @@ export function AppShell({ appEnv }: AppShellProps) {
               }
             >
               <UserCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{profile.fullName || 'Tài khoản'}</span>
+              {!sidebarCollapsed ? (
+                <span className="truncate">{profile.fullName || 'Tài khoản'}</span>
+              ) : null}
             </NavLink>
           </div>
         </aside>
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-card px-4">
+        <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-border bg-card px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -123,7 +210,7 @@ export function AppShell({ appEnv }: AppShellProps) {
               onClick={() => setDrawerOpen((prev) => !prev)}
               className={cn(
                 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-foreground hover:bg-muted',
-                isManagement ? 'md:hidden' : '',
+                showDesktopSidebar ? 'md:hidden' : '',
               )}
             >
               {drawerOpen ? (
@@ -146,6 +233,23 @@ export function AppShell({ appEnv }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {isManagement && isRapidOpRoute ? (
+              <button
+                type="button"
+                onClick={() => setSidebarHidden((prev) => !prev)}
+                aria-label={sidebarHidden ? 'Hiện thanh bên' : 'Ẩn thanh bên để mở rộng toàn màn hình'}
+                title={sidebarHidden ? 'Hiện thanh bên' : 'Ẩn thanh bên'}
+                className="hidden min-h-10 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-muted md:inline-flex"
+              >
+                {sidebarHidden ? (
+                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{sidebarHidden ? 'Hiện thanh bên' : 'Toàn màn hình'}</span>
+              </button>
+            ) : null}
+
             <span
               role="status"
               aria-live="polite"
@@ -233,7 +337,7 @@ export function AppShell({ appEnv }: AppShellProps) {
           </div>
         ) : null}
 
-        <main className="flex-1 px-4 py-4 pb-20 md:p-6 md:pb-6">
+        <main className="min-w-0 flex-1 px-4 py-4 pb-20 sm:px-6 md:py-6 md:pb-6 lg:px-8">
           <Outlet />
         </main>
       </div>
