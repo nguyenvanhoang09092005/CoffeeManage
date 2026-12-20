@@ -11,6 +11,7 @@ import {
 } from './db-test-utils.mjs';
 import { runInventoryConcurrencyTest } from './test-inventory-concurrency.mjs';
 import { runRefreshConcurrencyTest } from './test-refresh-concurrency.mjs';
+import { runGuardedConcurrencyTest } from './test-guarded-concurrency.mjs';
 
 const ROOT = process.cwd();
 const databaseUrl = process.env.DATABASE_URL?.trim();
@@ -245,6 +246,14 @@ try {
     const refresh = await runRefreshConcurrencyTest(runner);
     console.log(`[test:db] ${refresh.passed ? 'PASS' : 'FAILED'} ${refresh.message}`);
     if (!refresh.passed) exitCode = 1;
+  }
+  if (exitCode === 0 && !process.env.DB_TESTS_DIR) {
+    if (!prepareFreshDb(migrationFiles)) exitCode=1;
+    else {
+      const guarded=await runGuardedConcurrencyTest(runner);
+      console.log(`[test:db] ${guarded.passed?'PASS':'FAILED'} guarded write herd ${guarded.message}`);
+      if (!guarded.passed) exitCode=1;
+    }
   }
 } finally {
   dropTestDb();

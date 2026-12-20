@@ -857,13 +857,13 @@ export default function ManagerSchedulePage() {
                   <span>
                     <strong>{t.name}</strong> {t.startTime}–{t.endTime}
                   </span>
-                  <button
+                  <Button
                     type="button"
                     className="cursor-pointer text-destructive hover:underline"
                     onClick={() => setDeleteTarget({ kind: 'template', id: t.id, label: `mẫu ca ${t.name}` })}
                   >
                     Xóa
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>

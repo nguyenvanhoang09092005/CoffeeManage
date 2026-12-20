@@ -24,3 +24,38 @@ Automatic dashboard refresh dùng /reports/refresh?fast_only=true; thao tác Là
 Đánh số: 0020 dành cho gate Bước 1; nếu Bước 2 cần migration mới sẽ dùng số kế tiếp 0021, không sửa migration 0020 đã áp dụng.
 
 Kiểm chứng Bước 1: 5 session authenticated cùng gọi → đúng 1 refresh log, 0 worker lỗi. CI 180 web/98 API/70 scripts, 559 SQL assertions + inventory/refresh concurrency, RLS50/50, build initial185,2KB/route235,1KB/total297,9KB PASS. 0020 đã áp dụng dev. Một lần test:db và CI chạy chồng trên cùng DB test đã gây lỗi fixture; lần chính thức dùng DB_TEST_NAME riêng và chạy tuần tự, không nới test.
+
+## Bước 2: Ma trận ý định ghi
+
+0021 thêm execute_guarded_action với whitelist, active role guard, payload/branch/role hash, advisory lock theo actor/action/UUID và UNIQUE key tại idempotency_keys hiện hữu. RPC bên trong giữ nguyên kiểm quyền/khóa dòng/FEFO/BQGQ/thanh toán. Replay cùng UUID nhưng payload khác bị từ chối; kết quả có lỗi sẽ rollback cả intent, không lưu thành thành công. Không cho client đọc idempotency_keys.
+
+Client bọc mọi feature client ở main.tsx: coalescing theo user+method+payload ngay từ lời gọi đầu tiên. RPC ghi được chuyển qua guardSupabase, UUID sinh đúng một lần trong run, queue tối đa2; retry 250/500/1000ms + jitter cho 429/5xx/network và chỉ các RPC có wrapper. API/table mutation chưa có durable idempotency chỉ coalesce tại client, không tự retry. Button dùng useGuardedAction, disabled/aria-busy/spinner cho nút vừa bấm. Ghi auth dùng client riêng; không đưa password vào action log hay retry.
+
+| Thao tác | Idempotency | Khóa/guard hiện hữu | Hai lần đồng thời / hậu quả | Test |
+|---|---|---|---|---|
+| submit_order | p_client_key UNIQUE + intent UUID | Catch unique_violation, branch check | 1 order | 3 SQL workers + order herd |
+| advance_order | intent UUID, cùng trạng thái trả current row | FOR UPDATE, transition matrix | Không skip trạng thái; distinct UUID cùng p_to nhận current | 3 workers mỗi preparing/ready/served |
+| pay_and_complete_order | p_idempotency_key + intent UUID | FOR UPDATE order, FOR SHARE cash shift | 1 payment/kho deduction | 3 workers + inventory2session |
+| create_purchase_order | intent UUID | Manager/branch/supplier/item validation | 1 PO/dòng | 3 workers |
+| receive_goods | intent UUID | Lock PO/lines/stock; qty remaining | 1 lần nhận/không cộng tồn hai lần | 3 workers |
+| record_waste | intent UUID | Lock stock + FEFO, không âm | 1 lần trừ kho | 3 workers |
+| create_stocktake | intent UUID | Snapshot mức tồn/branch | 1 phiếu | 3 workers |
+| approve_stocktake | intent UUID | Lock phiếu/trạng thái/quyền ngưỡng | 1 điều chỉnh tồn | 3 workers |
+| transfer/resolve_stock_shortage | intent UUID | Lock nguyên liệu/branch hoặc trạng thái shortage | Replay cùng intent không làm hai lần | Existing SQL inventory/shortage tests + shared dispatcher |
+| register_device | intent UUID | Lock profile, active-device lookup | 1 đăng ký | 3 workers |
+| punch | intent UUID | Lock/profile/device, duplicate/time/server guard | 1 punch | 3 workers |
+| request_leave | intent UUID | User/branch/date validation | 1 leave request | 3 workers |
+| request_shift_swap | intent UUID | Shift owner/published/branch checks | 1 swap request | 3 workers |
+| save_shift | intent UUID | Lock existing + exclusion overlap | 1 ca mới | 3 workers |
+| publish_week_shifts | intent UUID | Manager/branch + status draft filter | Chỉ draft→published | 3 workers |
+| copy_previous_week_shifts | intent UUID | Manager/branch + lịch/exclusion checks | 1 lần sao chép | 3 workers |
+| open_cash_shift | intent UUID | Active actor/branch validation | 1 ca cho cùng ý định; khác ý định vẫn giữ nghiệp vụ cũ | 3 workers |
+| close/approve_cash_shift | intent UUID | FOR UPDATE shift, status guard | 1 close/approve; lần lặp nhận kết quả đã lưu | 3 workers mỗi action |
+| save_invoice_result | intent UUID | Lock order/invoice, paid/issued guard | Không ghi hai hóa đơn cho cùng ý định | Existing payment/invoice SQL + dispatcher |
+| review_device/correction/alert, cancel/review leave/swap/shift, delete_draft_shift | intent UUID | Existing owner/branch/status checks | Không lặp hiệu ứng cùng ý định | Existing RLS suites + shared dispatcher |
+| Menu/category, template/availability, consents/data request (direct PostgREST) | Client coalescing; existing UNIQUE nếu schema có | RLS giữ nguyên | Bấm lặp cùng client 1 request; không retry tự động khi response mất | guardWriteClient + guarded button tests; không cam kết dedupe hai ý định độc lập |
+| Admin create/update/lifecycle/import/settings/export; payroll writes; privacy retention | Client coalescing; API email uniqueness/state guards | API role/AAL2/audit, payroll locked guard | Client gửi1; thao tác không durable-safe không retry | API suites + guarded button test |
+
+Ý định độc lập với UUID khác vẫn là hai lệnh nghiệp vụ hợp lệ: không dedupe theo payload vĩnh viễn (hai lần nhận cùng số lượng có thể là hai chuyến hàng thật). Client cũ gọi RPC trực tiếp không nhận bảo vệ intent mới; cần dùng bản app mới. Publish/copy/stocktake/shift không bị đổi semantics để tránh hợp nhất hai ý định độc lập. Ledger không được sửa ngoài RPC gốc.
+
+Kết quả cuối Bước 2: 22 herd cases ×3 SQL worker đều trả cùng kết quả, 0 worker lỗi, invariant không trùng order/payment/leave/punch/swap và tồn không âm. CI183web/98API/70scripts,563SQL + stock/refresh/guard concurrency, RLS50 PASS; bundle186,7KB initial/236,6KB route/299,5KB total. 0021 đã áp dụng dev. Snapshot raw hội tụ intent do SQL runner xác minh, không suy từ regex.

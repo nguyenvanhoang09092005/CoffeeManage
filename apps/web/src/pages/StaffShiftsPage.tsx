@@ -586,13 +586,13 @@ export default function StaffShiftsPage() {
                   <span>
                     {WEEKDAYS.find((w) => w.value === a.weekday)?.label}: {a.startTime}–{a.endTime}
                   </span>
-                  <button
+                  <Button
                     type="button"
                     className="cursor-pointer text-destructive hover:underline"
                     onClick={() => setDeleteAvailabilityTarget(a)}
                   >
                     Xóa
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
