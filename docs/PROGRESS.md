@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **OPTIMIZE-SERIES: Giai đoạn 1 xong, đang làm Giai đoạn 0 (khảo sát DB)**
-- **Task kế tiếp (đúng 1 việc):** Giai đoạn 0: khảo sát DB + nút/thao tác ghi, xuất `docs/DB_AUDIT_BEFORE_CLEANUP.md`, DỪNG chờ người dùng duyệt danh sách xóa/gộp
+- Phase hiện tại: **OPTIMIZE-SERIES: Giai đoạn 1 xong, Giai đoạn 0 khảo sát DB xong — chờ duyệt**
+- **Task kế tiếp (đúng 1 việc):** DỪNG chờ người dùng duyệt danh sách xóa/gộp + các route AAL2 trong `docs/DB_AUDIT_BEFORE_CLEANUP.md`; chưa viết migration DROP hay làm OPT-P2–P6
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase
@@ -22,7 +22,7 @@
 - [x] AUDIT-P0 (AUD-001/002/003 + 0014): áp dụng `0011`–`0014` lên dev, `pay_and_complete_order`, thu hồi `record_payment`, UI "Chưa mở ca két", `save_payroll_calculation` + chặn duyệt stale payslip + banner `legal_params_unverified`, `stock_shortages` + `resolve_stock_shortage` + cảnh báo dashboard Food cost (AUD-005 dừng chờ TOTP admin)
 - [x] PERF-LOADTEST: `0018_performance_indexes.sql` + cache `/reports/summary` (15s TTL + coalescing + refresh invalidation, `96/96` API tests), `tests/perf/run-stepped-load.mjs` + `order-load.js` (`submit_order`), kiểm chứng ổn định **10 VUs sustained / 20 VUs burst** trên Nano/Micro EU-West-1 (chưa đạt 100 VUs do Shared-CPU & Realtime `postgres_changes` fan-out), `docs/{PERFORMANCE_AUDIT,LOAD_TEST_REPORT,SUPABASE_CAPACITY_PLAN}.md`
 - [x] PHASE1-REAUTH-DELETE: bỏ gate mật khẩu 5 phút khỏi admin/manager writes và payroll approve/lock (vẫn giữ role + AAL2 + RLS/audit), thêm `ConfirmDeleteDialog` cho mọi nút xóa dữ liệu ở nhân sự, chi nhánh và lịch; `96/96` API + `176/176` web tests, typecheck/build/lint xanh (`phase1-reauth-delete-done`)
-- [ ] OPT-P0: Khảo sát DB + nút/thao tác ghi (`DB_AUDIT_BEFORE_CLEANUP.md`)
+- [x] OPT-P0: `DB_AUDIT_BEFORE_CLEANUP.md`; live READ ONLY 49 bảng/9 MV/169 index/96 function/93 trigger/68 policy/21 Realtime; refs+nút+route AAL2+2 test web mới; `npm run ci` PASS (176 web/96 API/69 scripts/553 SQL/RLS49); chưa DROP
 - [ ] OPT-P2: Dọn bảng/index/view sau khi được duyệt
 - [ ] OPT-P3: Chịu tải Supabase Free + thundering herd
 - [ ] OPT-P4: Auto-refresh/Realtime tiết kiệm tài nguyên
@@ -52,7 +52,7 @@
 
 ## Backlog (ý tưởng ngoài phạm vi hiện tại)
 - [P8+] Cấu hình tài khoản ngân hàng VietQR thật theo chi nhánh và tích hợp adapter HĐĐT thật (VNPT/Viettel/MISA) vào `InvoiceProvider` sau khi chủ quán chốt.
-- [Tạm hoãn sau chuỗi tối ưu] SMTP/Docker/`DEFAULT_NEW_USER_PASSWORD`/`WEB_BASE_URL`, G6.2/G6.4/G6.5/G6.6 và Go-Live VPS thật (P9/P10).
+- [Tạm hoãn, làm sau chuỗi tối ưu] SMTP/Docker hạ tầng/`DEFAULT_NEW_USER_PASSWORD`/`WEB_BASE_URL`, G6.2/G6.4/G6.5/G6.6 và Go-Live VPS thật (P9/P10); DB test tạm đã chạy cho CI.
 
 ## Vấn đề mở cần người dùng quyết
 - Cung cấp sau chuỗi tối ưu: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.
