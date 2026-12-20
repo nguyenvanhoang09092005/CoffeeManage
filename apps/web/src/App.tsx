@@ -185,22 +185,7 @@ export function AppShellRouter({
   );
 }
 
-export interface AppProps {
-  appEnv: string;
-  authClient: AuthClient;
-  supabaseClient?: RealtimeClientLike;
-  operationsClient?: OperationsClient;
-  attendanceClient?: AttendanceClient;
-  schedulingClient?: SchedulingClient;
-  inventoryClient?: InventoryClient;
-  payrollClient?: PayrollClient;
-  reportsClient?: ReportsClient;
-  privacyClient?: PrivacyClient;
-  adminUsersClient?: AdminUsersClient;
-  attendanceSelfieEnabled?: boolean;
-  offlineStore?: OfflineStore;
-  invoiceProvider?: InvoiceProvider;
-}
+export type AppProps = AppShellRouterProps;
 
 export function App({
   appEnv,

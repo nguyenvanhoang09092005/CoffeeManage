@@ -137,6 +137,15 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
     () => new Map(snapshot.suppliers.map((sup) => [sup.id, sup])),
     [snapshot.suppliers],
   );
+  const batchesByItem = useMemo(() => {
+    const map = new Map<string, InventorySnapshot['batches']>();
+    for (const batch of snapshot.batches) {
+      const list = map.get(batch.itemId);
+      if (list) list.push(batch);
+      else map.set(batch.itemId, [batch]);
+    }
+    return map;
+  }, [snapshot.batches]);
 
   const alerts = useMemo(
     () => computeStockAlerts(snapshot.items, snapshot.levels, snapshot.batches, effectiveToday),
@@ -436,7 +445,7 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
                     const qty = lvl?.qtyBase ?? 0;
                     const avg = lvl?.avgCostVnd ?? 0;
                     const isLow = qty <= item.minQty;
-                    const itemBatches = snapshot.batches.filter((b) => b.itemId === item.id);
+                    const itemBatches = batchesByItem.get(item.id) ?? [];
                     return (
                       <div key={item.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>

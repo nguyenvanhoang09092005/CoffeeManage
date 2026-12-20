@@ -101,6 +101,15 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       target: 'es2022',
       rollupOptions: {
+        onwarn(warning, defaultHandler) {
+          if (
+            warning.code === 'INVALID_ANNOTATION' &&
+            warning.id?.replaceAll('\\', '/').includes('/node_modules/zod/')
+          ) {
+            return;
+          }
+          defaultHandler(warning);
+        },
         output: {
           manualChunks(id) {
             const norm = id.replaceAll('\\', '/');
@@ -139,23 +148,15 @@ export default defineConfig(({ mode }) => {
             if (
               norm.includes('/src/pages/PrivacyPage') ||
               norm.includes('/src/pages/AdminPrivacyPage') ||
-              norm.includes('/src/pages/AdminPayrollPage') ||
-              norm.includes('/src/pages/AdminUsersPage') ||
               norm.includes('/src/pages/AdminBranchesPage') ||
               norm.includes('/src/pages/AdminSettingsPage') ||
-              norm.includes('/src/pages/AdminAuditPage') ||
-              norm.includes('/src/components/admin/') ||
-              norm.includes('/src/pages/StaffPayslipsPage')
+              norm.includes('/src/pages/AdminAuditPage')
             ) {
               return 'feature-admin';
             }
             if (
               norm.includes('/src/pages/ReportsDashboardPage') ||
-              norm.includes('/src/features/reports/report-metrics')
-            ) {
-              return 'feature-reports';
-            }
-            if (
+              norm.includes('/src/features/reports/report-metrics') ||
               norm.includes('/src/components/reports/RevenueTrendChart') ||
               norm.includes('/src/components/reports/PeakHoursChart') ||
               norm.includes('/src/components/reports/TopItemsRankingChart') ||

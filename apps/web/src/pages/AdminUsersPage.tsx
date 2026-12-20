@@ -13,7 +13,8 @@ import {
   UserPlus,
   UserX,
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useDebouncedValue } from '../hooks/use-debounced-value';
 import { useAuth } from '../auth/auth-context';
 import { useRealtimeTables } from '../realtime/RealtimeProvider';
 import { getRoleLabel } from '../auth/role-home';
@@ -98,6 +99,7 @@ export default function AdminUsersPage() {
 
   // Filters
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 250);
   const [roleFilter, setRoleFilter] = useState<'' | AppRole>('');
   const [branchFilter, setBranchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | AccountStatus>('');
@@ -140,7 +142,7 @@ export default function AdminUsersPage() {
         const [branchList, userRes, reqList] = await Promise.all([
           client.listBranches(),
           client.listUsers({
-            q: search.trim() || undefined,
+            q: debouncedSearch.trim() || undefined,
             role: roleFilter || undefined,
             branch_id: branchFilter || undefined,
             status: statusFilter || undefined,
@@ -166,7 +168,7 @@ export default function AdminUsersPage() {
         setLastUpdatedAt(new Date().toISOString());
       }
     },
-    [client, page, search, roleFilter, branchFilter, statusFilter, state.profile?.branchId],
+    [client, page, debouncedSearch, roleFilter, branchFilter, statusFilter, state.profile?.branchId],
   );
 
   useEffect(() => {
@@ -359,12 +361,18 @@ export default function AdminUsersPage() {
     }
   }
 
-  const pendingUsers = users.filter((u) => u.status === 'pending_approval');
-  const activeCount = users.filter((u) => (u.status ?? (u.is_active ? 'active' : 'locked')) === 'active').length;
-  const lockedOrSuspendedCount = users.filter((u) => {
-    const s = u.status ?? (u.is_active ? 'active' : 'locked');
-    return s === 'locked' || s === 'suspended';
-  }).length;
+  const { pendingUsers, activeCount, lockedOrSuspendedCount } = useMemo(() => {
+    const pending: AdminUserItem[] = [];
+    let active = 0;
+    let lockedOrSuspended = 0;
+    for (const u of users) {
+      if (u.status === 'pending_approval') pending.push(u);
+      const s = u.status ?? (u.is_active ? 'active' : 'locked');
+      if (s === 'active') active += 1;
+      else if (s === 'locked' || s === 'suspended') lockedOrSuspended += 1;
+    }
+    return { pendingUsers: pending, activeCount: active, lockedOrSuspendedCount: lockedOrSuspended };
+  }, [users]);
 
   return (
     <section className="mx-auto max-w-6xl space-y-4">
