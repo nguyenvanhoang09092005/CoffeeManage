@@ -217,7 +217,8 @@ export function registerReportRoutes(app: FastifyInstance, deps: ReportRouteDeps
       if (!state) return;
 
       try {
-        const result = await deps.reportService.refreshReports(state.actor, state.token);
+        const fastOnly = (request.query as Record<string, unknown>)?.fast_only === 'true';
+        const result = await deps.reportService.refreshReports(state.actor, state.token, fastOnly);
         reply.status(200).send(result);
       } catch (err) {
         handleServiceError(err, reply);

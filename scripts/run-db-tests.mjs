@@ -10,6 +10,7 @@ import {
   resolveMissingRunnerBehavior,
 } from './db-test-utils.mjs';
 import { runInventoryConcurrencyTest } from './test-inventory-concurrency.mjs';
+import { runRefreshConcurrencyTest } from './test-refresh-concurrency.mjs';
 
 const ROOT = process.cwd();
 const databaseUrl = process.env.DATABASE_URL?.trim();
@@ -239,6 +240,11 @@ try {
         console.log(`[test:db] ${concResult.message}`);
       }
     }
+  }
+  if (exitCode === 0 && !process.env.DB_TESTS_DIR && prepareFreshDb(migrationFiles)) {
+    const refresh = await runRefreshConcurrencyTest(runner);
+    console.log(`[test:db] ${refresh.passed ? 'PASS' : 'FAILED'} ${refresh.message}`);
+    if (!refresh.passed) exitCode = 1;
   }
 } finally {
   dropTestDb();

@@ -415,7 +415,7 @@ export default function ReportsDashboardPage() {
       if (preset !== 'today' || !paidChanged) { syncDashboard(); return; }
       if (rtRefreshInFlightRef.current) return;
       rtRefreshInFlightRef.current = true;
-      void reportsClient.refreshReports().catch(() => undefined).finally(() => {
+      void reportsClient.refreshReports({ fastOnly: true }).catch(() => undefined).finally(() => {
         rtRefreshInFlightRef.current = false;
         syncDashboard();
       });

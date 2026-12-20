@@ -127,7 +127,7 @@ export interface ReportService {
     accessToken: string,
     filters: ReportFilters,
   ): Promise<ReportDashboardData>;
-  refreshReports(actor: AuthActor, accessToken: string): Promise<ReportRefreshResult>;
+  refreshReports(actor: AuthActor, accessToken: string, fastOnly?: boolean): Promise<ReportRefreshResult>;
   recordExportAudit(actor: AuthActor, meta: ReportExportAuditMeta): Promise<void>;
 }
 
@@ -249,14 +249,48 @@ export function buildReportExportSheets(data: ReportDashboardData): ExportSheet[
   ];
 }
 
+export interface ReportCacheOptions {
+  /** Short TTL in ms for materialized-view summary responses (default 15_000ms). 0 disables cache. */
+  summaryCacheTtlMs?: number;
+  /** Maximum cached filter combinations (default 200). */
+  summaryCacheMaxEntries?: number;
+}
+
+interface CacheEntry {
+  expiresAt: number;
+  value: ReportDashboardData;
+}
+
 export function createSupabaseReportService(
   supabaseUrl: string,
   serviceRoleKey: string,
   anonKey?: string,
+  cacheOptions: ReportCacheOptions = {},
 ): ReportService {
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  const ttlMs = cacheOptions.summaryCacheTtlMs ?? 15_000;
+  const maxEntries = cacheOptions.summaryCacheMaxEntries ?? 200;
+  const summaryCache = new Map<string, CacheEntry>();
+  const inFlight = new Map<string, Promise<ReportDashboardData>>();
+
+  function buildCacheKey(actor: AuthActor, filters: ReportFilters): string {
+    return `${actor.role}|${filters.branchId ?? 'all'}|${filters.from}|${filters.to}`;
+  }
+
+  function pruneCacheIfNeeded(now: number): void {
+    if (summaryCache.size < maxEntries) return;
+    for (const [k, entry] of summaryCache.entries()) {
+      if (entry.expiresAt <= now) summaryCache.delete(k);
+    }
+    while (summaryCache.size >= maxEntries) {
+      const oldestKey = summaryCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      summaryCache.delete(oldestKey);
+    }
+  }
 
   function createUserScopedClient(accessToken: string) {
     return createClient(supabaseUrl, anonKey || serviceRoleKey, {
@@ -270,84 +304,117 @@ export function createSupabaseReportService(
   }
 
   return {
-    async getDashboardSummary(_actor, accessToken, filters): Promise<ReportDashboardData> {
-      const client = createUserScopedClient(accessToken);
-      const rpcParams = {
-        p_from: filters.from,
-        p_to: filters.to,
-        p_branch_id: filters.branchId,
-      };
-
-      const [
-        revDaily,
-        revHourly,
-        revCat,
-        topItems,
-        cogsMargin,
-        laborCost,
-        invVar,
-        attSum,
-        recon,
-        refreshLog,
-      ] = await Promise.all([
-        client.rpc('report_revenue_daily', rpcParams),
-        client.rpc('report_revenue_hourly', rpcParams),
-        client.rpc('report_revenue_by_category', rpcParams),
-        client.rpc('report_top_items', { ...rpcParams, p_limit: 15 }),
-        client.rpc('report_cogs_margin', rpcParams),
-        client.rpc('report_labor_cost', rpcParams),
-        client.rpc('report_inventory_variance', rpcParams),
-        client.rpc('report_attendance_summary', rpcParams),
-        client.rpc('report_reconciliation', rpcParams),
-        client
-          .from('report_refresh_log')
-          .select('refreshed_at')
-          .order('refreshed_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
-
-      const firstError =
-        revDaily.error ??
-        revHourly.error ??
-        revCat.error ??
-        topItems.error ??
-        cogsMargin.error ??
-        laborCost.error ??
-        invVar.error ??
-        attSum.error ??
-        recon.error;
-
-      if (firstError) {
-        const msg = firstError.message || 'Report query failed';
-        if (msg.includes('not allowed')) {
-          throw new ReportServiceError(403, 'FORBIDDEN', 'Access denied to requested report scope');
+    async getDashboardSummary(actor, accessToken, filters): Promise<ReportDashboardData> {
+      const cacheKey = buildCacheKey(actor, filters);
+      const now = Date.now();
+      if (ttlMs > 0) {
+        const hit = summaryCache.get(cacheKey);
+        if (hit && hit.expiresAt > now) {
+          return hit.value;
         }
-        if (msg.includes('invalid date range')) {
-          throw new ReportServiceError(400, 'BAD_REQUEST', 'Invalid report date range');
+        const pending = inFlight.get(cacheKey);
+        if (pending) {
+          return pending;
         }
-        throw new ReportServiceError(500, 'REPORT_QUERY_ERROR', 'Failed to load report data');
       }
 
-      return {
-        filters,
-        lastRefreshedAt:
-          (refreshLog.data as { refreshed_at?: string } | null)?.refreshed_at ?? null,
-        revenueDaily: (revDaily.data ?? []) as RevenueDailyRow[],
-        revenueHourly: (revHourly.data ?? []) as RevenueHourlyRow[],
-        revenueByCategory: (revCat.data ?? []) as RevenueCategoryRow[],
-        topItems: (topItems.data ?? []) as TopItemRow[],
-        cogsMargin: (cogsMargin.data ?? []) as CogsMarginRow[],
-        laborCost: (laborCost.data ?? []) as LaborCostRow[],
-        inventoryVariance: (invVar.data ?? []) as InventoryVarianceRow[],
-        attendanceSummary: (attSum.data ?? []) as AttendanceSummaryRow[],
-        reconciliation: (recon.data ?? []) as ReconciliationRow[],
-      };
+      const fetchPromise = (async (): Promise<ReportDashboardData> => {
+        const client = createUserScopedClient(accessToken);
+        const rpcParams = {
+          p_from: filters.from,
+          p_to: filters.to,
+          p_branch_id: filters.branchId,
+        };
+
+        const [
+          revDaily,
+          revHourly,
+          revCat,
+          topItems,
+          cogsMargin,
+          laborCost,
+          invVar,
+          attSum,
+          recon,
+          refreshLog,
+        ] = await Promise.all([
+          client.rpc('report_revenue_daily', rpcParams),
+          client.rpc('report_revenue_hourly', rpcParams),
+          client.rpc('report_revenue_by_category', rpcParams),
+          client.rpc('report_top_items', { ...rpcParams, p_limit: 15 }),
+          client.rpc('report_cogs_margin', rpcParams),
+          client.rpc('report_labor_cost', rpcParams),
+          client.rpc('report_inventory_variance', rpcParams),
+          client.rpc('report_attendance_summary', rpcParams),
+          client.rpc('report_reconciliation', rpcParams),
+          client
+            .from('report_refresh_log')
+            .select('refreshed_at')
+            .order('refreshed_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ]);
+
+        const firstError =
+          revDaily.error ??
+          revHourly.error ??
+          revCat.error ??
+          topItems.error ??
+          cogsMargin.error ??
+          laborCost.error ??
+          invVar.error ??
+          attSum.error ??
+          recon.error;
+
+        if (firstError) {
+          const msg = firstError.message || 'Report query failed';
+          if (msg.includes('not allowed')) {
+            throw new ReportServiceError(403, 'FORBIDDEN', 'Access denied to requested report scope');
+          }
+          if (msg.includes('invalid date range')) {
+            throw new ReportServiceError(400, 'BAD_REQUEST', 'Invalid report date range');
+          }
+          throw new ReportServiceError(500, 'REPORT_QUERY_ERROR', 'Failed to load report data');
+        }
+
+        const result: ReportDashboardData = {
+          filters,
+          lastRefreshedAt:
+            (refreshLog.data as { refreshed_at?: string } | null)?.refreshed_at ?? null,
+          revenueDaily: (revDaily.data ?? []) as RevenueDailyRow[],
+          revenueHourly: (revHourly.data ?? []) as RevenueHourlyRow[],
+          revenueByCategory: (revCat.data ?? []) as RevenueCategoryRow[],
+          topItems: (topItems.data ?? []) as TopItemRow[],
+          cogsMargin: (cogsMargin.data ?? []) as CogsMarginRow[],
+          laborCost: (laborCost.data ?? []) as LaborCostRow[],
+          inventoryVariance: (invVar.data ?? []) as InventoryVarianceRow[],
+          attendanceSummary: (attSum.data ?? []) as AttendanceSummaryRow[],
+          reconciliation: (recon.data ?? []) as ReconciliationRow[],
+        };
+
+        if (ttlMs > 0) {
+          const writeNow = Date.now();
+          pruneCacheIfNeeded(writeNow);
+          summaryCache.set(cacheKey, { expiresAt: writeNow + ttlMs, value: result });
+        }
+
+        return result;
+      })();
+
+      if (ttlMs > 0) {
+        inFlight.set(cacheKey, fetchPromise);
+      }
+
+      try {
+        return await fetchPromise;
+      } finally {
+        inFlight.delete(cacheKey);
+      }
     },
 
-    async refreshReports(_actor, accessToken): Promise<ReportRefreshResult> {
+    async refreshReports(_actor, accessToken, fastOnly = false): Promise<ReportRefreshResult> {
       const client = createUserScopedClient(accessToken);
-      const { data, error } = await client.rpc('refresh_report_views');
+      const { data, error } = await client.rpc(fastOnly ? 'refresh_report_views_fast' : 'refresh_report_views');
       if (error || !data) {
         const msg = error?.message ?? 'Refresh failed';
         if (msg.includes('not allowed')) {
@@ -355,6 +422,8 @@ export function createSupabaseReportService(
         }
         throw new ReportServiceError(500, 'REPORT_REFRESH_ERROR', 'Failed to refresh report views');
       }
+      // Immediately invalidate cached summaries after materialized views refresh
+      summaryCache.clear();
       const row = data as {
         refreshed_at: string;
         trigger_source: string;

@@ -149,6 +149,6 @@ export class ReportApiError extends Error {
 export interface ReportsClient {
   listBranches(): Promise<BranchOption[]>;
   getSummary(filters: ReportFilters): Promise<ReportDashboardData>;
-  refreshReports(): Promise<ReportRefreshResult>;
+  refreshReports(options?: { fastOnly?: boolean }): Promise<ReportRefreshResult>;
   exportReport(params: ExportReportParams): Promise<void>;
 }

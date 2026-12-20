@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **OPT-P3 — Bước 0 xong (10/10 realtime live + CI xanh)**
-- **Task kế tiếp (đúng 1 việc):** Bước 1 điều tra 6 UPDATE/orders và throttle fast report refresh; sau CI xanh commit riêng → Bước 2 guarded writes; không làm OPT-P4–P6
+- Phase hiện tại: **OPT-P3 — Bước 1 xong (6 UPDATE có lý do; gate fast refresh45s, 5 session→1 refresh; CI xanh)**
+- **Task kế tiếp (đúng 1 việc):** Bước 2 kiểm toàn bộ write intents, wrapper idempotency + guarded action + concurrent SQL; xong CI xanh commit riêng; không làm OPT-P4–P6
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase

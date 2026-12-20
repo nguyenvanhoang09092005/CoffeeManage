@@ -121,9 +121,9 @@ export function createApiReportsClient(supabase: SupabaseClient, apiUrl: string)
       return payload;
     },
 
-    async refreshReports(): Promise<ReportRefreshResult> {
+    async refreshReports(options): Promise<ReportRefreshResult> {
       const token = await getAccessToken();
-      const res = await safeFetch(`${baseUrl}/reports/refresh`, {
+      const res = await safeFetch(`${baseUrl}/reports/refresh${options?.fastOnly ? '?fast_only=true' : ''}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
