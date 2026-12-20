@@ -44,6 +44,18 @@ const AuditQuerySchema = z.object({
   format: z.enum(['json', 'csv']).optional(),
 });
 
+const KdsSettingQuerySchema = z.object({
+  branch_id: z.guid().optional(),
+});
+
+const UpdateKdsSettingBodySchema = z
+  .object({
+    branch_id: z.guid().optional(),
+    kds_enabled: z.boolean(),
+    complete_active_kds: z.boolean().optional(),
+  })
+  .strict();
+
 export interface AdminSettingsRouteDeps {
   authVerifier: AuthVerifier;
   appSettingsService: AppSettingsService;
@@ -231,6 +243,89 @@ export function registerAdminSettingsRoutes(
       }
 
       return reply.status(200).send({ logs });
+    },
+  );
+
+  // GET /ops/kds-setting — cached branch KDS setting with ETag for all authenticated roles
+  app.get(
+    '/ops/kds-setting',
+    {
+      config: { rateLimit: { max: Math.max(deps.rateLimitMax * 4, 120), timeWindow: '1 minute' } },
+      preHandler: requireAuthenticated,
+    },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (!deps.appSettingsService.getBranchKdsSetting) {
+        return reply.status(200).send({ branch_id: actor.branchId, kds_enabled: true });
+      }
+
+      const parsed = KdsSettingQuerySchema.safeParse(request.query ?? {});
+      if (!parsed.success) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Invalid branch_id' } });
+      }
+
+      const targetBranchId = parsed.data.branch_id ?? actor.branchId;
+      if (!targetBranchId) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'branch_id required' } });
+      }
+      if (actor.role !== 'admin' && targetBranchId !== actor.branchId) {
+        return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Cross-branch access denied' } });
+      }
+
+      const setting = await deps.appSettingsService.getBranchKdsSetting(targetBranchId);
+      const etag = `"kds-${setting.branch_id}-${setting.kds_enabled ? '1' : '0'}"`;
+      reply.header('ETag', etag);
+      reply.header('Cache-Control', 'private, max-age=15');
+      if (request.headers['if-none-match'] === etag) {
+        return reply.status(304).send();
+      }
+      return reply.status(200).send(setting);
+    },
+  );
+
+  // PATCH /ops/kds-setting — manager (own branch) or admin toggles KDS workflow
+  app.patch(
+    '/ops/kds-setting',
+    {
+      config: { rateLimit: { max: deps.rateLimitMax, timeWindow: '1 minute' } },
+      preHandler: requireAuthenticated,
+    },
+    async (request, reply) => {
+      const actor = actorMap.get(request);
+      if (!actor) return reply.status(401).send({ error: { code: 'UNAUTHORIZED', message: 'Authentication required' } });
+      if (actor.role !== 'admin' && actor.role !== 'manager') {
+        return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Manager or admin privileges required' } });
+      }
+      if (!deps.appSettingsService.setBranchKdsSetting) {
+        return reply.status(501).send({ error: { code: 'NOT_IMPLEMENTED', message: 'KDS setting update unavailable' } });
+      }
+
+      const parsed = UpdateKdsSettingBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: parsed.error.issues[0]?.message ?? 'Invalid KDS setting payload',
+          },
+        });
+      }
+
+      const targetBranchId = parsed.data.branch_id ?? actor.branchId;
+      if (!targetBranchId) {
+        return reply.status(400).send({ error: { code: 'VALIDATION_ERROR', message: 'branch_id required' } });
+      }
+      if (actor.role !== 'admin' && targetBranchId !== actor.branchId) {
+        return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Manager can only update own branch' } });
+      }
+
+      const updated = await deps.appSettingsService.setBranchKdsSetting(
+        actor,
+        targetBranchId,
+        parsed.data.kds_enabled,
+        parsed.data.complete_active_kds ?? true,
+      );
+      return reply.status(200).send(updated);
     },
   );
 }

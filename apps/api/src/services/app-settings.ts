@@ -44,6 +44,12 @@ export interface AuditLogRow {
   new_data: Record<string, unknown> | null;
 }
 
+export interface BranchKdsSettingResult {
+  branch_id: string;
+  kds_enabled: boolean;
+  transitioned_order_count?: number;
+}
+
 export interface AppSettingsService {
   getSettings(): Promise<AppSettingsSnapshot>;
   getEffectiveDefaultPassword(): Promise<string | null>;
@@ -52,6 +58,13 @@ export interface AppSettingsService {
   isPasswordSameAsDefault(candidate: string): Promise<boolean>;
   listAuditLogs(query: AuditLogQuery): Promise<AuditLogRow[]>;
   writeAuditExportLog(actor: AuthActor, filters: AuditLogQuery, rowCount: number): Promise<void>;
+  getBranchKdsSetting?(branchId: string): Promise<BranchKdsSettingResult>;
+  setBranchKdsSetting?(
+    actor: AuthActor,
+    branchId: string,
+    enabled: boolean,
+    completeActiveKds?: boolean,
+  ): Promise<BranchKdsSettingResult>;
 }
 
 const DEFAULTS: Omit<AppSettingsSnapshot, 'has_default_password'> = {
@@ -80,6 +93,8 @@ export function createSupabaseAppSettingsService(
     auth: { autoRefreshToken: false, persistSession: false },
   });
   const secretKey = process.env.CCCD_ENCRYPTION_KEY || serviceRoleKey;
+  const kdsCache = new Map<string, { value: BranchKdsSettingResult; expiresAt: number }>();
+  const KDS_CACHE_TTL_MS = 30_000;
 
   async function loadMap(): Promise<Map<string, unknown>> {
     const { data, error } = await supabase.from('app_settings').select('key, value');
@@ -254,6 +269,100 @@ export function createSupabaseAppSettingsService(
         old_data: null,
         new_data: { filters, row_count: rowCount },
       });
+    },
+
+    async getBranchKdsSetting(branchId: string): Promise<BranchKdsSettingResult> {
+      const cached = kdsCache.get(branchId);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.value;
+      }
+      const { data, error } = await supabase
+        .from('branches')
+        .select('id, kds_enabled')
+        .eq('id', branchId)
+        .maybeSingle();
+      if (error) {
+        throw new Error(`Failed to read branch KDS setting: ${error.message}`);
+      }
+      if (!data) {
+        throw new Error('Branch not found');
+      }
+      const result: BranchKdsSettingResult = {
+        branch_id: String(data.id),
+        kds_enabled: data.kds_enabled !== false,
+      };
+      kdsCache.set(branchId, { value: result, expiresAt: Date.now() + KDS_CACHE_TTL_MS });
+      return result;
+    },
+
+    async setBranchKdsSetting(
+      actor: AuthActor,
+      branchId: string,
+      enabled: boolean,
+      completeActiveKds = true,
+    ): Promise<BranchKdsSettingResult> {
+      const { data: currentBranch, error: readErr } = await supabase
+        .from('branches')
+        .select('id, kds_enabled')
+        .eq('id', branchId)
+        .maybeSingle();
+      if (readErr || !currentBranch) {
+        throw new Error(readErr?.message ?? 'Branch not found');
+      }
+
+      const oldEnabled = currentBranch.kds_enabled !== false;
+      const { error: updateErr } = await supabase
+        .from('branches')
+        .update({ kds_enabled: enabled })
+        .eq('id', branchId);
+      if (updateErr) {
+        throw new Error(`Failed to update branch KDS setting: ${updateErr.message}`);
+      }
+
+      let transitionedOrderCount = 0;
+      if (!enabled && completeActiveKds) {
+        const { data: activeOrders } = await supabase
+          .from('orders')
+          .select('id')
+          .eq('branch_id', branchId)
+          .in('status', ['sent', 'preparing', 'ready']);
+        const activeIds = (activeOrders ?? []).map((row) => String((row as { id: string }).id));
+        if (activeIds.length > 0) {
+          const nowIso = new Date().toISOString();
+          await supabase
+            .from('orders')
+            .update({ status: 'served', updated_at: nowIso })
+            .in('id', activeIds);
+          await supabase
+            .from('order_items')
+            .update({ status: 'served', updated_at: nowIso })
+            .in('order_id', activeIds)
+            .in('status', ['new', 'preparing', 'ready']);
+          transitionedOrderCount = activeIds.length;
+        }
+      }
+
+      await supabase.from('audit_log').insert({
+        actor: actor.id,
+        actor_role: actor.role,
+        source: 'service',
+        action: 'SET_BRANCH_KDS_ENABLED',
+        entity: 'branches',
+        entity_id: branchId,
+        old_data: { kds_enabled: oldEnabled },
+        new_data: { kds_enabled: enabled, transitioned_order_count: transitionedOrderCount },
+      });
+
+      const result: BranchKdsSettingResult = {
+        branch_id: branchId,
+        kds_enabled: enabled,
+        transitioned_order_count: transitionedOrderCount,
+      };
+      kdsCache.set(branchId, {
+        value: { branch_id: branchId, kds_enabled: enabled },
+        expiresAt: Date.now() + KDS_CACHE_TTL_MS,
+      });
+      return result;
     },
   };
 }

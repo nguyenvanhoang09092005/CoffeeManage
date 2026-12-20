@@ -33,11 +33,15 @@ describe('Admin Settings, Default Password & Audit Routes (G2 + G6.8)', () => {
 
   function setup() {
     let currentDefault = 'Default!Pass1234';
+    const branchKds = new Map<string, boolean>([
+      ['11111111-1111-1111-1111-111111111111', true],
+      ['22222222-2222-2222-2222-222222222222', true],
+    ]);
     const actors: Record<string, AuthActor> = {
       admin: {
         id: '00000000-0000-0000-0000-0000000000a1',
         role: 'admin',
-        branchId: null,
+        branchId: '11111111-1111-1111-1111-111111111111',
         isActive: true,
         aal: 'aal2',
         passwordAuthAt: Math.floor(Date.now() / 1000),
@@ -45,7 +49,7 @@ describe('Admin Settings, Default Password & Audit Routes (G2 + G6.8)', () => {
       manager: {
         id: '00000000-0000-0000-0000-0000000000b1',
         role: 'manager',
-        branchId: null,
+        branchId: '11111111-1111-1111-1111-111111111111',
         isActive: true,
         aal: 'aal2',
         passwordAuthAt: Math.floor(Date.now() / 1000),
@@ -53,7 +57,7 @@ describe('Admin Settings, Default Password & Audit Routes (G2 + G6.8)', () => {
       staff: {
         id: '00000000-0000-0000-0000-0000000000c1',
         role: 'staff',
-        branchId: null,
+        branchId: '11111111-1111-1111-1111-111111111111',
         isActive: true,
         aal: 'aal1',
         passwordAuthAt: Math.floor(Date.now() / 1000),
@@ -88,6 +92,18 @@ describe('Admin Settings, Default Password & Audit Routes (G2 + G6.8)', () => {
         },
       ]),
       writeAuditExportLog: vi.fn(async () => undefined),
+      getBranchKdsSetting: vi.fn(async (branchId) => ({
+        branch_id: branchId,
+        kds_enabled: branchKds.get(branchId) ?? true,
+      })),
+      setBranchKdsSetting: vi.fn(async (_actor, branchId, enabled) => {
+        branchKds.set(branchId, enabled);
+        return {
+          branch_id: branchId,
+          kds_enabled: enabled,
+          transitioned_order_count: enabled ? 0 : 2,
+        };
+      }),
     };
 
     const app = buildApp(baseConfig, {
@@ -169,5 +185,64 @@ describe('Admin Settings, Default Password & Audit Routes (G2 + G6.8)', () => {
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.body).toContain('ADMIN_UPDATE_SETTINGS');
     expect(appSettingsService.writeAuditExportLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('serves cached ETag KDS setting and enforces RBAC + branch isolation on PATCH /ops/kds-setting', async () => {
+    const { app, appSettingsService } = setup();
+
+    // Staff can read own branch KDS setting and receives ETag
+    const getRes = await app.inject({
+      method: 'GET',
+      url: '/ops/kds-setting',
+      headers: { authorization: 'Bearer staff' },
+    });
+    expect(getRes.statusCode).toBe(200);
+    expect(getRes.json()).toEqual({
+      branch_id: '11111111-1111-1111-1111-111111111111',
+      kds_enabled: true,
+    });
+    const etag = getRes.headers.etag as string;
+    expect(etag).toBeTruthy();
+
+    // Matching If-None-Match returns 304
+    const notModifiedRes = await app.inject({
+      method: 'GET',
+      url: '/ops/kds-setting',
+      headers: { authorization: 'Bearer staff', 'if-none-match': etag },
+    });
+    expect(notModifiedRes.statusCode).toBe(304);
+
+    // Staff cannot update KDS setting
+    const staffPatch = await app.inject({
+      method: 'PATCH',
+      url: '/ops/kds-setting',
+      headers: { authorization: 'Bearer staff' },
+      payload: { kds_enabled: false },
+    });
+    expect(staffPatch.statusCode).toBe(403);
+
+    // Manager cannot update another branch
+    const crossBranchPatch = await app.inject({
+      method: 'PATCH',
+      url: '/ops/kds-setting',
+      headers: { authorization: 'Bearer manager' },
+      payload: { branch_id: '22222222-2222-2222-2222-222222222222', kds_enabled: false },
+    });
+    expect(crossBranchPatch.statusCode).toBe(403);
+
+    // Manager updates own branch KDS setting -> returns transitioned count
+    const mgrPatch = await app.inject({
+      method: 'PATCH',
+      url: '/ops/kds-setting',
+      headers: { authorization: 'Bearer manager' },
+      payload: { kds_enabled: false },
+    });
+    expect(mgrPatch.statusCode).toBe(200);
+    expect(mgrPatch.json()).toEqual({
+      branch_id: '11111111-1111-1111-1111-111111111111',
+      kds_enabled: false,
+      transitioned_order_count: 2,
+    });
+    expect(appSettingsService.setBranchKdsSetting).toHaveBeenCalledTimes(1);
   });
 });
