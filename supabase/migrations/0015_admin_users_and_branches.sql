@@ -68,7 +68,7 @@ $$;
 drop policy if exists profiles_read on public.profiles;
 create policy profiles_read on public.profiles for select to authenticated
   using (
-    (id = (select auth.uid()) and deleted_at is null)
+    (id = (select auth.uid()) and is_active = true and deleted_at is null)
     or (select app.user_role()) = 'admin'
     or (
       (select app.user_role()) = 'manager'

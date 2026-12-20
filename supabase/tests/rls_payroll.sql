@@ -6,6 +6,7 @@ set client_min_messages = notice;
 -- Dữ liệu mẫu: 2 chi nhánh, 5 tài khoản (admin, manager CN1, manager CN2, staff A CN1, staff B CN1, staff C CN2)
 insert into auth.users(id) values
  ('00000000-0000-0000-0000-0000000000a1'),
+ ('00000000-0000-0000-0000-0000000000a2'),
  ('00000000-0000-0000-0000-0000000000b1'),
  ('00000000-0000-0000-0000-0000000000b2'),
  ('00000000-0000-0000-0000-0000000000c1'),
@@ -20,6 +21,7 @@ on conflict (id) do update set wage_region = excluded.wage_region;
 
 insert into public.profiles(id, branch_id, role, full_name, is_active) values
  ('00000000-0000-0000-0000-0000000000a1', '11111111-1111-1111-1111-111111111111', 'admin',   'Admin', true),
+ ('00000000-0000-0000-0000-0000000000a2', '22222222-2222-2222-2222-222222222222', 'admin',   'Backup Admin', true),
  ('00000000-0000-0000-0000-0000000000b1', '11111111-1111-1111-1111-111111111111', 'manager', 'Manager CN1', true),
  ('00000000-0000-0000-0000-0000000000b2', '22222222-2222-2222-2222-222222222222', 'manager', 'Manager CN2', true),
  ('00000000-0000-0000-0000-0000000000c1', '11111111-1111-1111-1111-111111111111', 'staff',   'Staff A CN1', true),

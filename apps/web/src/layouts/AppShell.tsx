@@ -9,6 +9,13 @@ import { useRealtimeStatus } from '../realtime/RealtimeProvider';
 import type { RealtimeConnectionStatus } from '../realtime/realtime-types';
 import { getDrawerNavForRole, getPrimaryNavForRole, getSidebarNavForRole } from './navigation';
 
+const ROUTE_INTENT_EVENT = 'coffeemanage:route-intent';
+
+function requestRoutePrefetch(to: string): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<string>(ROUTE_INTENT_EVENT, { detail: to }));
+}
+
 const RT_STATUS_META: Record<RealtimeConnectionStatus, readonly [string, string]> = {
   connected: ['Trực tuyến', 'bg-primary'],
   connecting: ['Đang kết nối', 'bg-accent'],
@@ -35,6 +42,9 @@ export function AppShell({ appEnv }: AppShellProps) {
   const bottomTabs = getPrimaryNavForRole(profile.role);
   const sidebarItems = getSidebarNavForRole(profile.role);
   const drawerItems = getDrawerNavForRole(profile.role);
+  const prefetchOnIntent = (to: string) => {
+    requestRoutePrefetch(to);
+  };
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground md:flex-row">
@@ -62,6 +72,9 @@ export function AppShell({ appEnv }: AppShellProps) {
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  onMouseEnter={() => prefetchOnIntent(item.to)}
+                  onFocus={() => prefetchOnIntent(item.to)}
+                  onTouchStart={() => prefetchOnIntent(item.to)}
                   className={({ isActive }) =>
                     cn(
                       'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150',
@@ -81,6 +94,9 @@ export function AppShell({ appEnv }: AppShellProps) {
           <div className="border-t border-border p-3">
             <NavLink
               to="/account"
+              onMouseEnter={() => prefetchOnIntent('/account')}
+              onFocus={() => prefetchOnIntent('/account')}
+              onTouchStart={() => prefetchOnIntent('/account')}
               className={({ isActive }) =>
                 cn(
                   'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150',
@@ -145,6 +161,9 @@ export function AppShell({ appEnv }: AppShellProps) {
             <NavLink
               to="/account"
               aria-label="Tài khoản và bảo mật"
+              onMouseEnter={() => prefetchOnIntent('/account')}
+              onFocus={() => prefetchOnIntent('/account')}
+              onTouchStart={() => prefetchOnIntent('/account')}
               className={({ isActive }) =>
                 cn(
                   'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150',
@@ -192,6 +211,9 @@ export function AppShell({ appEnv }: AppShellProps) {
                       key={item.to}
                       to={item.to}
                       onClick={() => setDrawerOpen(false)}
+                      onMouseEnter={() => prefetchOnIntent(item.to)}
+                      onFocus={() => prefetchOnIntent(item.to)}
+                      onTouchStart={() => prefetchOnIntent(item.to)}
                       className={({ isActive }) =>
                         cn(
                           'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors duration-150',
@@ -230,6 +252,9 @@ export function AppShell({ appEnv }: AppShellProps) {
               <li key={item.to}>
                 <NavLink
                   to={item.to}
+                  onMouseEnter={() => prefetchOnIntent(item.to)}
+                  onFocus={() => prefetchOnIntent(item.to)}
+                  onTouchStart={() => prefetchOnIntent(item.to)}
                   className={({ isActive }) =>
                     cn(
                       'flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-1.5 text-xs font-medium transition-colors duration-150',

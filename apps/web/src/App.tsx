@@ -25,31 +25,32 @@ import type { OfflineStore } from './features/operations/offline-store';
 import { OperationsProvider } from './features/operations/operations-context';
 import type { OperationsClient } from './features/operations/types';
 import { RoleGuard } from './router/RoleGuard';
-
 const AuthenticatedShell = lazy(() => import('./layouts/AuthenticatedShell'));
-const LoginPage = lazy(() => import('./pages/LoginPage'));
-const MfaPage = lazy(() => import('./pages/MfaPage'));
-const AccountPage = lazy(() => import('./pages/AccountPage'));
-const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
-const AdminBranchesPage = lazy(() => import('./pages/AdminBranchesPage'));
-const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
-const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'));
-const InstallPwaPage = lazy(() => import('./pages/InstallPwaPage'));
-const AuthConfirmPage = lazy(() => import('./pages/AuthConfirmPage'));
-const OrderPage = lazy(() => import('./pages/OrderPage'));
-const KdsPage = lazy(() => import('./pages/KdsPage'));
-const CashierPage = lazy(() => import('./pages/CashierPage'));
-const MenuManagePage = lazy(() => import('./pages/MenuManagePage'));
-const StaffAttendancePage = lazy(() => import('./pages/StaffAttendancePage'));
-const ManagerAttendancePage = lazy(() => import('./pages/ManagerAttendancePage'));
-const StaffShiftsPage = lazy(() => import('./pages/StaffShiftsPage'));
-const ManagerSchedulePage = lazy(() => import('./pages/ManagerSchedulePage'));
-const InventoryPage = lazy(() => import('./pages/InventoryPage'));
-const StaffPayslipsPage = lazy(() => import('./pages/StaffPayslipsPage'));
-const AdminPayrollPage = lazy(() => import('./pages/AdminPayrollPage'));
-const ReportsDashboardPage = lazy(() => import('./pages/ReportsDashboardPage'));
-const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
-const AdminPrivacyPage = lazy(() => import('./pages/AdminPrivacyPage'));
+import {
+  AccountPage,
+  AdminAuditPage,
+  AdminBranchesPage,
+  AdminPayrollPage,
+  AdminPrivacyPage,
+  AdminSettingsPage,
+  AdminUsersPage,
+  AuthConfirmPage,
+  InstallPwaPage,
+  InventoryPage,
+  KdsPage,
+  LoginPage,
+  ManagerAttendancePage,
+  ManagerSchedulePage,
+  MenuManagePage,
+  MfaPage,
+  OrderPage,
+  PrivacyPage,
+  ReportsDashboardPage,
+  StaffAttendancePage,
+  StaffPayslipsPage,
+  StaffShiftsPage,
+  CashierPage,
+} from './router/route-loaders';
 
 function RouteLoadingFallback() {
   return (

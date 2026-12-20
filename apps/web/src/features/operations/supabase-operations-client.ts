@@ -372,7 +372,7 @@ export function createSupabaseOperationsClient(
 
       const { data, error } = await query;
       if (error) throw new Error(error.message);
-      return (data ?? []).map((row) => mapOrder(row as Record<string, unknown>));
+      return (data ?? []).map((row) => mapOrder(row as unknown as Record<string, unknown>));
     },
 
     async advanceOrder(orderId: string, to: OrderStatus, reason?: string) {

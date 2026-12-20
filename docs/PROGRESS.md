@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **OPT-P4 hoàn tất — B1 calibration, B2 auto-refresh, B3 stale-merge, B4 guard audit/retention dispatcher; CI xanh**
-- **Task kế tiếp (đúng 1 việc):** DỪNG sau OPT-P4; chỉ làm OPT-P5 khi người dùng giao việc mới
+- Phase hiện tại: **HOTFIX admin users hoàn tất — sửa CORS preflight PATCH/DELETE, xác minh localhost E2E 11/11**
+- **Task kế tiếp (đúng 1 việc):** DỪNG OPT-P6; chờ người dùng giao việc mới
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase
@@ -26,8 +26,8 @@
 - [x] OPT-P2: `0019` dev 21→5 publication (orders/cash_shifts/stock_shortages/alerts/report_refresh_log), fallback 30–45s+focus, 6 đơn fixture dọn sạch; export audit+manager stale test; `REALTIME_PRUNING.md`; CI 180web/98API/69scripts/556SQL/RLS49 PASS
 - [x] OPT-P3: B0 regression/polling45s + bundle330/admin split; B1 update/refresh; B2 guarded writes; B3 API RTT/limits; B4 1 lần tải5/10/20 (20 VU p95 584,73ms, 0 5xx, DB25/60, herd PASS, cleanup 0/9)
 - [x] OPT-P4: B1 calibration + B2 auto-refresh + B3 stale-merge + B4 write guard audit/0022 retention dispatcher
-- [ ] OPT-P5: Chuyển trang tức thì + navigation performance
-- [ ] OPT-P6: Rà soát nút/chức năng + E2E song song
+- [x] OPT-P5: Chuyển trang tức thì + navigation performance (prefetch khi hover/focus/touch; 188/188 web tests, initial 187.3KB gzip, route nặng nhất 237.6KB)
+- [ ] OPT-P6: Rà soát nút/chức năng + E2E song song (đã dừng theo yêu cầu người dùng)\n- [x] HOTFIX-ADMIN-USERS: CORS preflight cho PATCH/DELETE; API 200/201; E2E localhost 11/11, Network/Console sạch
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).

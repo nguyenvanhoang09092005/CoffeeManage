@@ -586,6 +586,9 @@ end $$;
 revoke all on function public.advance_order(uuid, public.order_status, text) from public, anon;
 grant execute on function public.advance_order(uuid, public.order_status, text) to authenticated;
 
+comment on function public.advance_order(uuid, public.order_status, text) is
+  'Chuyển trạng thái hợp lệ (open -> sent -> preparing -> ready -> served, hoặc void); payments bắt buộc. Không cho chuyển sang paid trực tiếp — bắt buộc dùng public.pay_and_complete_order.';
+
 -- RPC đóng mục thiếu hụt tồn kho (chỉ manager trở lên, cùng chi nhánh hoặc admin, chỉ open -> resolved, ghi chú 3-300 ký tự, tự động ghi audit qua trigger)
 create or replace function public.resolve_stock_shortage(
   p_id uuid,
