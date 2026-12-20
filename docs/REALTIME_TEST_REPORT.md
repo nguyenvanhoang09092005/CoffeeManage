@@ -150,3 +150,16 @@ Runner cũ `tests/perf/run-stepped-load.mjs` đặt mốc gửi trước HTTP `s
 | Tốc độ test 1 đơn/s/VU | 10 | 261 | 261/261 (100%) | 383,11ms | 657,11ms |
 
 **Kết luận:** đây là lỗi đo, không phải Realtime delivery bị trễ 20 giây. Các giá trị 20–24 giây trong `LOAD_TEST_REPORT_V2` cũ bị phóng đại do tính cả UPDATE sau thời điểm tạo order; E2E hai trình duyệt 0,5–0,7s phù hợp với p50/p95 đã hiệu chỉnh. Đã sửa runner để ghép theo `id` hoặc `client_key`, chỉ tính INSERT đầu tiên và dùng `commit_timestamp`; không cần sửa hệ thống Realtime. Cleanup phiên này: `branches=0`, `orders=0`, `profiles=0`, `auth_users=0`. Raw: `tmp/OPT_P4_REALTIME_CALIBRATION.json`.
+
+## Sau OPT-P4 Bước 2 — bỏ refresh thủ công
+
+Đã grep toàn bộ UI: bỏ nút **Làm mới** ở Audit Log, Chi nhánh, Nhân sự, Cài đặt, Kho và nút **Làm mới số liệu** trên banner dashboard. Không có `F5`, `location.reload()` hay nút tải lại trong luồng nghiệp vụ; chữ “tải lại” còn lại chỉ là hướng dẫn lỗi MFA, không phải thao tác.
+
+| Màn hình | Cơ chế tự cập nhật | Mốc hiển thị |
+|---|---|---|
+| Audit Log / Chi nhánh / Cài đặt | focus/online + polling visible 45s | `Tự cập nhật · hh:mm:ss` |
+| Nhân sự | `admin` Realtime + fallback 45s/focus | `Tự cập nhật · hh:mm:ss` |
+| Kho | `ops` Realtime + fallback 45s/focus | `Tự cập nhật qua Realtime/fallback · hh:mm:ss` |
+| Báo cáo | `report_refresh_log`/`orders` Realtime + fallback | `Cập nhật hh:mm:ss` |
+
+`useRefreshFallback` phát sự kiện trạng thái và `BackgroundSyncIndicator` hiển thị nhỏ “Đang đồng bộ…” khi refetch nền, không che nội dung. Nút `Thử lại` chỉ còn trong banner lỗi để khôi phục request thất bại, không phải refresh định kỳ. Fallback dừng khi tab ẩn và chạy lại khi focus/online.

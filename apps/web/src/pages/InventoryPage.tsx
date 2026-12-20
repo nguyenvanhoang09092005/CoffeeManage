@@ -61,6 +61,7 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
 
   // PO receive state
   const [selectedPoId, setSelectedPoId] = useState('');
@@ -114,6 +115,7 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
       setError(err instanceof Error ? err.message : 'Không tải được dữ liệu kho.');
     } finally {
       setLoading(false);
+      setLastUpdatedAt(new Date().toISOString());
     }
   }, [branchId, client, isAdmin]);
 
@@ -342,9 +344,9 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
             Xuất FEFO, giá vốn bình quân gia quyền, tự trừ khi đơn thanh toán (paid).
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => void refresh()} disabled={loading || busy}>
-          Làm mới
-        </Button>
+        <span className="text-xs text-muted-foreground">
+          Tự cập nhật qua Realtime/fallback · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+        </span>
       </div>
 
       <div role="tablist" aria-label="Phân hệ kho" className="flex flex-wrap gap-2">

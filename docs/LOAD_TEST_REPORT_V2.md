@@ -74,3 +74,9 @@ Các số RT delivery 20–24 giây ở phần trên **không phải** latency I
 | Tốc độ test 1 đơn/s/VU | 10 | 261 | 261/261 (100%) | 383,11ms | 657,11ms |
 
 **Kết luận B1:** lỗi nằm ở phép đo, không phải hệ thống Realtime. E2E hai trình duyệt 0,5–0,7 giây phù hợp với p50/p95 mới; không sửa fan-out hay đăng ký channel. `run-stepped-load.mjs` nay chỉ ghép event INSERT đầu tiên theo `id/client_key` và dùng `commit_timestamp`. Raw evidence: `tmp/OPT_P4_REALTIME_CALIBRATION.json`; cleanup `branches/orders/profiles/auth_users = 0`.
+
+## OPT-P4 B2 — không còn refresh thủ công
+
+Đã rà toàn bộ UI bằng grep. Nút **Làm mới** ở Audit Log, Chi nhánh, Nhân sự, Cài đặt, Kho và **Làm mới số liệu** ở dashboard đã được bỏ. Không có `F5` hoặc `location.reload()` trong luồng nghiệp vụ; màn hình nào cần dữ liệu mới đều có Realtime hoặc fallback visible polling 45 giây kèm focus/online.
+
+`BackgroundSyncIndicator` hiển thị “Đang đồng bộ…” nhỏ khi fallback refetch chạy. Các trang hiển thị `Tự cập nhật · hh:mm:ss` hoặc `Cập nhật hh:mm:ss`; tab ẩn dừng timer, focus/online chạy catch-up. `Thử lại` chỉ giữ cho trạng thái lỗi để người dùng khôi phục request thất bại.

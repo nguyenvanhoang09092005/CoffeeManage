@@ -12,7 +12,14 @@ export function useRefreshFallback(refresh: () => unknown, enabled: boolean, pol
     const run = () => {
       if (disposed || document.hidden || !navigator.onLine || running) return;
       running = true;
-      void Promise.resolve().then(() => latest.current()).catch(() => undefined).finally(() => { running = false; });
+      window.dispatchEvent(new CustomEvent('coffeemanage:sync-state', { detail: { active: true } }));
+      void Promise.resolve()
+        .then(() => latest.current())
+        .catch(() => undefined)
+        .finally(() => {
+          running = false;
+          window.dispatchEvent(new CustomEvent('coffeemanage:sync-state', { detail: { active: false } }));
+        });
     };
     const schedule = () => {
       clearTimeout(pending);

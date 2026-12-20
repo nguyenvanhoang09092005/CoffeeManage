@@ -6,7 +6,6 @@ import {
   Download,
   Eye,
   Printer,
-  RefreshCw,
   Search,
   ShieldAlert,
   Upload,
@@ -86,6 +85,7 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [createdTempPassword, setCreatedTempPassword] = useState<{
     email: string;
     password?: string;
@@ -163,6 +163,7 @@ export default function AdminUsersPage() {
         setError(translateAdminUserError(err));
       } finally {
         setLoading(false);
+        setLastUpdatedAt(new Date().toISOString());
       }
     },
     [client, page, search, roleFilter, branchFilter, statusFilter, state.profile?.branchId],
@@ -377,9 +378,9 @@ export default function AdminUsersPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void loadData(page)} disabled={loading}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Làm mới
-          </Button>
+          <span className="text-xs text-muted-foreground">
+            Tự cập nhật · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+          </span>
           {client.bulkImportUsers ? (
             <Button variant="outline" size="sm" onClick={() => setShowImport((p) => !p)}>
               <Upload className="h-4 w-4" aria-hidden="true" /> Nhập CSV

@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **OPT-P4 — Bước 1 xong: đo Realtime theo commit_timestamp, hiệu chỉnh clock skew; kết luận số 20s là lỗi đo**
-- **Task kế tiếp (đúng 1 việc):** Bước 2: bỏ nút Làm mới/F5, thêm chỉ báo cập nhật nền và fallback tự cập nhật; CI rồi commit
+- Phase hiện tại: **OPT-P4 — Bước 2 xong: bỏ refresh thủ công, tự cập nhật + chỉ báo đồng bộ; web 183/183 xanh**
+- **Task kế tiếp (đúng 1 việc):** Bước 3: chống refetch cũ ghi đè order/KDS mới; test 2 phản hồi đảo thứ tự; CI rồi commit
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase
@@ -25,7 +25,7 @@
 - [x] OPT-P0: `DB_AUDIT_BEFORE_CLEANUP.md`; live READ ONLY 49 bảng/9 MV/169 index/96 function/93 trigger/68 policy/21 Realtime; refs+nút+route AAL2+2 test web mới; `npm run ci` PASS (176 web/96 API/69 scripts/553 SQL/RLS49); chưa DROP
 - [x] OPT-P2: `0019` dev 21→5 publication (orders/cash_shifts/stock_shortages/alerts/report_refresh_log), fallback 30–45s+focus, 6 đơn fixture dọn sạch; export audit+manager stale test; `REALTIME_PRUNING.md`; CI 180web/98API/69scripts/556SQL/RLS49 PASS
 - [x] OPT-P3: B0 regression/polling45s + bundle330/admin split; B1 update/refresh; B2 guarded writes; B3 API RTT/limits; B4 1 lần tải5/10/20 (20 VU p95 584,73ms, 0 5xx, DB25/60, herd PASS, cleanup 0/9)
-- [ ] OPT-P4: B1 hiệu chỉnh Realtime đã xong (p95 hiệu chỉnh 653–1.283ms; lỗi đo cũ); còn B2 bỏ refresh, B3 merge stale, B4 dispatcher
+- [ ] OPT-P4: B1 calibration + B2 auto-refresh xong; còn B3 merge stale order/KDS, B4 rà dispatcher
 - [ ] OPT-P5: Chuyển trang tức thì + navigation performance
 - [ ] OPT-P6: Rà soát nút/chức năng + E2E song song
 

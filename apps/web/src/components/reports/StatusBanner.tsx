@@ -179,17 +179,6 @@ export const StatusBanner = memo(function StatusBanner({
               : 'Chưa có mốc cập nhật'}
         </span>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={onRefresh}
-          className="h-8 min-h-8 px-2.5 text-xs"
-        >
-          <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Làm mới số liệu
-        </Button>
       </div>
     </section>
   );
