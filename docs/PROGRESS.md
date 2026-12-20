@@ -1,10 +1,9 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **PERF-LOADTEST hoàn tất** (kiểm thử tải tăng từng bước `5->10->20->50->100 VUs` trên Supabase dev `ojvrbiixtejlqqpvhokl` + Fastify API, cleanup `0` leftover / `9/9` triggers; áp dụng `0018_performance_indexes.sql` + cache báo cáo 15s có coalescing & invalidation; báo cáo `docs/PERFORMANCE_AUDIT.md`, `docs/LOAD_TEST_REPORT.md`, `docs/SUPABASE_CAPACITY_PLAN.md`)
-- **Task kế tiếp (đúng 1 việc):** Điền SMTP (`SMTP_*`), `DEFAULT_NEW_USER_PASSWORD`, `WEB_BASE_URL`, bật Docker chạy `npm run test:db`/`check:rls`, rồi triển khai G6.2/G6.4/G6.5/G6.6 hoặc Go-Live VPS thật (P9/P10)
-- Cập nhật lần cuối: 2026-12-20
-- Dở dang (nếu có): Các mục phụ thuộc VPS/domain thật (điền placeholder trong `deploy/env.prod.example`, chạy Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy image khi push GHCR, k6 50 thiết bị trên staging/prod, ký duyệt UAT)
+- Phase hiện tại: **OPTIMIZE-SERIES: Giai đoạn 1 xong, đang làm Giai đoạn 0 (khảo sát DB)**
+- **Task kế tiếp (đúng 1 việc):** Giai đoạn 0: khảo sát DB + nút/thao tác ghi, xuất `docs/DB_AUDIT_BEFORE_CLEANUP.md`, DỪNG chờ người dùng duyệt danh sách xóa/gộp
+- Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase
 - [x] P0 Khởi tạo, CI, env mẫu, gitleaks
@@ -23,6 +22,12 @@
 - [x] AUDIT-P0 (AUD-001/002/003 + 0014): áp dụng `0011`–`0014` lên dev, `pay_and_complete_order`, thu hồi `record_payment`, UI "Chưa mở ca két", `save_payroll_calculation` + chặn duyệt stale payslip + banner `legal_params_unverified`, `stock_shortages` + `resolve_stock_shortage` + cảnh báo dashboard Food cost (AUD-005 dừng chờ TOTP admin)
 - [x] PERF-LOADTEST: `0018_performance_indexes.sql` + cache `/reports/summary` (15s TTL + coalescing + refresh invalidation, `96/96` API tests), `tests/perf/run-stepped-load.mjs` + `order-load.js` (`submit_order`), kiểm chứng ổn định **10 VUs sustained / 20 VUs burst** trên Nano/Micro EU-West-1 (chưa đạt 100 VUs do Shared-CPU & Realtime `postgres_changes` fan-out), `docs/{PERFORMANCE_AUDIT,LOAD_TEST_REPORT,SUPABASE_CAPACITY_PLAN}.md`
 - [x] PHASE1-REAUTH-DELETE: bỏ gate mật khẩu 5 phút khỏi admin/manager writes và payroll approve/lock (vẫn giữ role + AAL2 + RLS/audit), thêm `ConfirmDeleteDialog` cho mọi nút xóa dữ liệu ở nhân sự, chi nhánh và lịch; `96/96` API + `176/176` web tests, typecheck/build/lint xanh (`phase1-reauth-delete-done`)
+- [ ] OPT-P0: Khảo sát DB + nút/thao tác ghi (`DB_AUDIT_BEFORE_CLEANUP.md`)
+- [ ] OPT-P2: Dọn bảng/index/view sau khi được duyệt
+- [ ] OPT-P3: Chịu tải Supabase Free + thundering herd
+- [ ] OPT-P4: Auto-refresh/Realtime tiết kiệm tài nguyên
+- [ ] OPT-P5: Chuyển trang tức thì + navigation performance
+- [ ] OPT-P6: Rà soát nút/chức năng + E2E song song
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).
@@ -47,9 +52,9 @@
 
 ## Backlog (ý tưởng ngoài phạm vi hiện tại)
 - [P8+] Cấu hình tài khoản ngân hàng VietQR thật theo chi nhánh và tích hợp adapter HĐĐT thật (VNPT/Viettel/MISA) vào `InvoiceProvider` sau khi chủ quán chốt.
-- [G6+] Các mục nâng cao còn mở: G6.2 (xem từng phiên + IP/lịch sử đăng nhập), G6.4 (Storage bucket private tài liệu đính kèm + nhắc sinh nhật), G6.5 (offboarding checklist nhiều bước), G6.6 (thông báo nội bộ Realtime + chuông).
+- [Tạm hoãn sau chuỗi tối ưu] SMTP/Docker/`DEFAULT_NEW_USER_PASSWORD`/`WEB_BASE_URL`, G6.2/G6.4/G6.5/G6.6 và Go-Live VPS thật (P9/P10).
 
 ## Vấn đề mở cần người dùng quyết
-- Cung cấp thông tin hạ tầng thay cho placeholder: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.
+- Cung cấp sau chuỗi tối ưu: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.
 - Kế toán/luật sư xác nhận toàn bộ `needs_verification = true` trong `legal_params` và mẫu thông báo vi phạm NĐ 356/2025/NĐ-CP trước Go-Live.
 - Chốt nhà cung cấp HĐĐT (VNPT/Viettel/MISA), tài khoản VietQR thật theo chi nhánh, ngưỡng duyệt kiểm kê 500.000đ, và thực hiện ký duyệt `docs/UAT.md` + 5/9 mục hạ tầng P9 trên VPS thật.
