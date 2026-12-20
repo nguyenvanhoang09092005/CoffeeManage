@@ -59,3 +59,17 @@ Client bọc mọi feature client ở main.tsx: coalescing theo user+method+payl
 Ý định độc lập với UUID khác vẫn là hai lệnh nghiệp vụ hợp lệ: không dedupe theo payload vĩnh viễn (hai lần nhận cùng số lượng có thể là hai chuyến hàng thật). Client cũ gọi RPC trực tiếp không nhận bảo vệ intent mới; cần dùng bản app mới. Publish/copy/stocktake/shift không bị đổi semantics để tránh hợp nhất hai ý định độc lập. Ledger không được sửa ngoài RPC gốc.
 
 Kết quả cuối Bước 2: 22 herd cases ×3 SQL worker đều trả cùng kết quả, 0 worker lỗi, invariant không trùng order/payment/leave/punch/swap và tồn không âm. CI183web/98API/70scripts,563SQL + stock/refresh/guard concurrency, RLS50 PASS; bundle186,7KB initial/236,6KB route/299,5KB total. 0021 đã áp dụng dev. Snapshot raw hội tụ intent do SQL runner xác minh, không suy từ regex.
+
+## Bước 3: API RTT và giới hạn
+
+Fastify keyGenerator lấy actor.id từ verifier sau xác minh, fallback IP khi thiếu/invalid/inactive; không dùng JWT claim chưa verify làm quyền/rate key. trustProxy vẫn lấy từ cấu hình CIDR đã xác minh (không bật true mù quáng). Hai user cùng IP có bucket độc lập; admin/export vẫn giữ threshold riêng, summary tăng120/min/user. POS/KDS gọi Supabase PostgREST trực tiếp, không có endpoint Fastify để gắn rate-limit POS giả; client write queue2 giới hạn request, Supabase vẫn áp dụng giới hạn nền tảng.
+
+Cache verifier theo SHA-256(token), tối đa1000 entry, TTL5s không vượt JWT exp; không cache invalid/inactive. Coalesce verifier cùng token đang bay. 401/403 xóa entry; lifecycle ghi admin-users thành công (force-logout/suspend/lock/update/offboard/reset) clear cache và hủy generation đang bay. Đổi trạng thái bên ngoài API có thể trễ tối đa5s; UI vẫn profile polling45s. Cache RAM không đồng bộ giữa replicas: mọi replica hết TTL≤5s. Không log token/hash/PII.
+
+Miss cache: parse sub chỉ để speculative profile read chạy song song auth.getUser; chỉ dùng profile nếu sub bằng user.id đã verify. Không dùng claims tự khai để cấp quyền. Đây là 2 request song song (~1 RTT mạng), không phải một SQL/RPC mới; vẫn kiểm Auth server. Token opaque dùng đường kiểm tuần tự như trước.
+
+listOrders limit50; KDS chỉ lấy cột hiển thị/trạng thái/items + menu_items(name), giữ join name vì UI cần tên món; không bỏ join cần thiết để đổi UX thành mã UUID. Cashier giữ đầy đủ cột cần receipt. cash_shifts thay select* bằng explicit columns. Inventory snapshot còn select* cho nhiều loại record: cần phân trang/thiết kế snapshot RPC sau khi đo, không tự sửa FEFO/BQGQ ở bước này.
+
+API chỉ dùng supabase-js/PostgREST, không có pool pg trực tiếp: Supavisor6543/pool≤10 **không áp dụng** cho runtime API. pg trong scripts đo tải/migration chỉ dùng một PgClient, không phải pool app.
+
+Bước3 CI PASS:183web/100API/70scripts/563SQL +3 concurrency groups,RLS50; bundle186,8/236,8/299,6KB. Test mới: coalesced verified token TTL/expiry/user-token eviction; hai verified user chung IP không chặn lẫn nhau. Không cam kết thu hồi tức thì trên replica khác trước5s.

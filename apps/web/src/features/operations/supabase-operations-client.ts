@@ -354,14 +354,17 @@ export function createSupabaseOperationsClient(
     },
 
     async listOrders(branchId: string, statuses?: OrderStatus[]) {
+      const kds = Boolean(statuses?.length && statuses.every(s=>['sent','preparing','ready'].includes(s)));
       let query = client
         .from('orders')
         .select(
-          'id, client_key, branch_id, table_label, status, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, menu_items(name))',
+          kds
+            ? 'id,branch_id,table_label,status,total_vnd,created_at,updated_at,order_items(id,order_id,menu_item_id,qty,note,menu_items(name))'
+            : 'id, client_key, branch_id, table_label, status, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, menu_items(name))',
         )
         .eq('branch_id', branchId)
         .order('created_at', { ascending: false })
-        .limit(100);
+        .limit(50);
 
       if (statuses && statuses.length > 0) {
         query = query.in('status', statuses);
@@ -471,7 +474,7 @@ export function createSupabaseOperationsClient(
     async getActiveCashShift(branchId: string) {
       const { data, error } = await client
         .from('cash_shifts')
-        .select('*')
+        .select('id,branch_id,opened_by,opened_at,opening_float_vnd,closed_by,closed_at,expected_cash_vnd,counted_cash_vnd,variance_vnd,close_note,status,approved_by,approved_at,approval_note')
         .eq('branch_id', branchId)
         .eq('status', 'open')
         .maybeSingle();
@@ -483,7 +486,7 @@ export function createSupabaseOperationsClient(
     async listCashShifts(branchId: string) {
       const { data, error } = await client
         .from('cash_shifts')
-        .select('*')
+        .select('id,branch_id,opened_by,opened_at,opening_float_vnd,closed_by,closed_at,expected_cash_vnd,counted_cash_vnd,variance_vnd,close_note,status,approved_by,approved_at,approval_note')
         .eq('branch_id', branchId)
         .order('opened_at', { ascending: false })
         .limit(30);

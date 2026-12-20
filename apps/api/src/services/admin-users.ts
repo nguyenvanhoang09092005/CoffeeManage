@@ -525,16 +525,17 @@ export function createAdminServicesFromClient(
 
   const authVerifier: AuthVerifier = {
     async verifyBearerToken(token: string): Promise<AuthActor | null> {
+      // Speculative profile read is only a latency hint. Authority remains getUser + ID equality.
+      let hintedId: string | null = null;
+      try { const sub=JSON.parse(Buffer.from(token.split('.')[1]??'','base64url').toString()).sub; if(typeof sub==='string' && /^[0-9a-f-]{36}$/i.test(sub))hintedId=sub; } catch { /* opaque tokens: normal path */ }
+      const loadProfile=(id:string)=>supabase.from('profiles').select('id, role, branch_id, is_active').eq('id',id).single<ProfileRow>();
+      const speculative=hintedId?Promise.resolve(loadProfile(hintedId)):null;
       const { data: userData, error: authError } = await supabase.auth.getUser(token);
       if (authError || !userData.user) {
+        if(speculative)await speculative;
         return null;
       }
-
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('id, role, branch_id, is_active')
-        .eq('id', userData.user.id)
-        .single<ProfileRow>();
+      const { data: profile, error: profileError } = hintedId===userData.user.id && speculative ? await speculative : await loadProfile(userData.user.id);
 
       if (profileError || !profile) {
         return null;

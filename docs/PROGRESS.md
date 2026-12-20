@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **OPT-P3 — Bước 2 xong (0021 intent wrapper; 22 herd×3 session PASS; CI183web/98API/70scripts/563SQL/RLS50 xanh)**
-- **Task kế tiếp (đúng 1 việc):** Bước 3 user-scoped rate limits/cache token5s + KDS payload; xong CI xanh commit riêng → Bước4 chỉ1 lần tải5/10/20; không làm OPT-P4–P6
+- Phase hiện tại: **OPT-P3 — Bước 3 xong (user rate limits, token hash cache5s/eviction, KDS50; CI183web/100API/70scripts/563SQL/RLS50 xanh)**
+- **Task kế tiếp (đúng 1 việc):** Bước4 cập nhật runner/herd rồi CI xanh; chạy MỘT lần5/10/20 VUs trên loadtest riêng, marker nghỉ30phút nếu cần chạy lại; báo cáo V2 rồi DỪNG, không OPT-P4–P6
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase
