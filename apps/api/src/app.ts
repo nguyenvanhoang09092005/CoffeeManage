@@ -148,6 +148,8 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
     }),
   });
   app.register(cors, {
+    // Browser preflights must allow the methods used by our API routes.
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     origin: (origin, callback) => {
       if (!origin) {
         callback(null, false);
