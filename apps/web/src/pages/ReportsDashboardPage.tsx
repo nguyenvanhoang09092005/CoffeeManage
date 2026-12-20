@@ -401,31 +401,26 @@ export default function ReportsDashboardPage() {
   const rtRefreshInFlightRef = useRef(false);
 
   // Realtime-driven dashboard refresh: replaces blind 60s polling when RealtimeManager is active.
-  useRealtimeTables('admin', ['report_refresh_log'], () => void loadSummaryRef.current(true));
+  const syncDashboard = () => {
+    if (!syncTodayClockRef.current()) void loadSummaryRef.current(true);
+    void loadInventoryAlerts(true);
+  };
+  useRealtimeTables('admin', ['report_refresh_log'], syncDashboard);
   useRealtimeTables(
     'ops',
-    ['stock_shortages'],
-    () => {
-      void loadInventoryAlerts(true);
-      void loadSummaryRef.current(true);
-    },
-    Boolean(state.profile?.branchId),
-  );
-  useRealtimeTables(
-    'ops',
-    ['payments', 'cash_shifts'],
-    () => {
+    ['orders', 'cash_shifts', 'stock_shortages'],
+    (events) => {
+      if (events.every(e => e.table === 'orders' && e.orderStatus && !e.affectsReports)) return;
+      const paidChanged = events.some(e => e.affectsReports);
+      if (preset !== 'today' || !paidChanged) { syncDashboard(); return; }
       if (rtRefreshInFlightRef.current) return;
       rtRefreshInFlightRef.current = true;
-      void reportsClient
-        .refreshReports()
-        .catch(() => undefined)
-        .finally(() => {
-          rtRefreshInFlightRef.current = false;
-          void loadSummaryRef.current(true);
-        });
+      void reportsClient.refreshReports().catch(() => undefined).finally(() => {
+        rtRefreshInFlightRef.current = false;
+        syncDashboard();
+      });
     },
-    Boolean(state.profile?.branchId) && preset === 'today',
+    Boolean(state.profile?.branchId),
   );
 
   // Sync date rollover on visibility return; only fall back to 60s interval when Realtime is unavailable

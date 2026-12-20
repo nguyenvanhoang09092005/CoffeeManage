@@ -156,6 +156,16 @@ function prepareFreshDb(migrationFiles) {
     }
   }
 
+  // Reapply the publication-only migration to verify convergence/idempotency against real SQL.
+  const prune = migrationFiles.find(f => f === '0019_realtime_publication_prune.sql');
+  if (prune) {
+    const repeated = runner.runSql('test', readFileSync(join(migrationsDir, prune), 'utf8'), ['-v', 'ON_ERROR_STOP=1']);
+    if (repeated.status !== 0) {
+      console.error('[test:db] FAILED reapplying publication pruning:', repeated.stderr || repeated.stdout);
+      return false;
+    }
+  }
+
   return true;
 }
 

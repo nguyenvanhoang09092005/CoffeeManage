@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **OPTIMIZE-SERIES: Giai đoạn 1 xong, Giai đoạn 0 khảo sát DB xong — chờ duyệt**
-- **Task kế tiếp (đúng 1 việc):** DỪNG chờ người dùng duyệt danh sách xóa/gộp + các route AAL2 trong `docs/DB_AUDIT_BEFORE_CLEANUP.md`; chưa viết migration DROP hay làm OPT-P2–P6
+- Phase hiện tại: **OPTIMIZE-SERIES: OPT-P2 Realtime pruning hoàn tất**
+- **Task kế tiếp (đúng 1 việc):** DỪNG sau OPT-P2, chờ người dùng giao OPT-P3; không tự triển khai OPT-P3–P6, không DROP bảng/MV/function/index
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase
@@ -23,7 +23,7 @@
 - [x] PERF-LOADTEST: `0018_performance_indexes.sql` + cache `/reports/summary` (15s TTL + coalescing + refresh invalidation, `96/96` API tests), `tests/perf/run-stepped-load.mjs` + `order-load.js` (`submit_order`), kiểm chứng ổn định **10 VUs sustained / 20 VUs burst** trên Nano/Micro EU-West-1 (chưa đạt 100 VUs do Shared-CPU & Realtime `postgres_changes` fan-out), `docs/{PERFORMANCE_AUDIT,LOAD_TEST_REPORT,SUPABASE_CAPACITY_PLAN}.md`
 - [x] PHASE1-REAUTH-DELETE: bỏ gate mật khẩu 5 phút khỏi admin/manager writes và payroll approve/lock (vẫn giữ role + AAL2 + RLS/audit), thêm `ConfirmDeleteDialog` cho mọi nút xóa dữ liệu ở nhân sự, chi nhánh và lịch; `96/96` API + `176/176` web tests, typecheck/build/lint xanh (`phase1-reauth-delete-done`)
 - [x] OPT-P0: `DB_AUDIT_BEFORE_CLEANUP.md`; live READ ONLY 49 bảng/9 MV/169 index/96 function/93 trigger/68 policy/21 Realtime; refs+nút+route AAL2+2 test web mới; `npm run ci` PASS (176 web/96 API/69 scripts/553 SQL/RLS49); chưa DROP
-- [ ] OPT-P2: Dọn bảng/index/view sau khi được duyệt
+- [x] OPT-P2: `0019` dev 21→5 publication (orders/cash_shifts/stock_shortages/alerts/report_refresh_log), fallback 30–45s+focus, 6 đơn fixture dọn sạch; export audit+manager stale test; `REALTIME_PRUNING.md`; CI 180web/98API/69scripts/556SQL/RLS49 PASS
 - [ ] OPT-P3: Chịu tải Supabase Free + thundering herd
 - [ ] OPT-P4: Auto-refresh/Realtime tiết kiệm tài nguyên
 - [ ] OPT-P5: Chuyển trang tức thì + navigation performance
@@ -51,7 +51,7 @@
 - `npm run ci` · `npm run create:admin` · `npm run seed:dev` · `npm run test:db` · `npm run test:backup-restore` · `npm run check:rls` · `npm run check:lhci` · `docker compose -f docker-compose.dev.yml up -d --wait` · `python -m graphify update .`
 
 ## Backlog (ý tưởng ngoài phạm vi hiện tại)
-- [P8+] Cấu hình tài khoản ngân hàng VietQR thật theo chi nhánh và tích hợp adapter HĐĐT thật (VNPT/Viettel/MISA) vào `InvoiceProvider` sau khi chủ quán chốt.
+- [P8+] VietQR/HĐĐT thật chờ chủ quán; retention `audit_log` chờ kế toán/luật sư, KHÔNG tự chọn thời hạn. Bundle còn ~5KB tổng; probe tách admin tạo dư địa route ~18,8KB, chưa đạt 15KB dư địa tổng.
 - [Tạm hoãn, làm sau chuỗi tối ưu] SMTP/Docker hạ tầng/`DEFAULT_NEW_USER_PASSWORD`/`WEB_BASE_URL`, G6.2/G6.4/G6.5/G6.6 và Go-Live VPS thật (P9/P10); DB test tạm đã chạy cho CI.
 
 ## Vấn đề mở cần người dùng quyết

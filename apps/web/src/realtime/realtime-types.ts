@@ -28,6 +28,8 @@ export interface RealtimeEventEnvelope {
   eventType: RealtimeEventType;
   branchId: string | null;
   recordId?: string;
+  orderStatus?: string;
+  affectsReports?: boolean;
   ts: number;
 }
 

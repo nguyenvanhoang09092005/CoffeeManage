@@ -3,6 +3,7 @@ import {
   getDebounceMsForTable,
   getQueryKeysForTable,
   resolveDomainTables,
+  domainRefreshTables,
 } from './query-keys';
 import type {
   ChannelSubscribeStatus,
@@ -72,6 +73,7 @@ export class RealtimeManager {
   private readonly flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly localMutations = new Map<string, number>();
   private readonly unavailableTables = new Set<string>();
+  private readonly lastFallbackRefresh = new Map<RealtimeDomain, number>();
   private readonly tabId = generateTabId();
 
   private bus: BroadcastChannel | null = null;
@@ -161,6 +163,13 @@ export class RealtimeManager {
 
   getStatus(): RealtimeConnectionStatus {
     return this.status;
+  }
+
+  refreshDomain(domain: RealtimeDomain): void {
+    const now = Date.now();
+    if (this.disposed || (this.lastFallbackRefresh.has(domain) && now - this.lastFallbackRefresh.get(domain)! < 400)) return;
+    this.lastFallbackRefresh.set(domain, now);
+    this.dispatch(domainRefreshTables(domain).map(table => ({ domain, table, eventType: 'UPDATE', branchId: this.opts.context.branchId, ts: now })), false);
   }
 
   getActiveChannelCount(): number {
@@ -341,6 +350,8 @@ export class RealtimeManager {
             eventType: (p.eventType || 'UPDATE') as RealtimeEventType,
             branchId: this.opts.context.branchId,
             recordId: typeof raw?.id === 'string' ? raw.id : undefined,
+            ...(s.table === 'orders' && typeof raw?.status === 'string' ? { orderStatus: raw.status } : {}),
+            ...(s.table === 'orders' && ['paid', 'void'].includes(String(raw?.status)) ? { affectsReports: true } : {}),
             ts: Date.now(),
           });
         },
@@ -435,17 +446,18 @@ export class RealtimeManager {
       this.opts.onSelfProfileChange?.(ev);
     }
     const key = `${ev.domain}:${ev.table}`;
-    this.pendingEvents.set(key, ev);
-    if (this.flushTimers.has(key)) return;
+    const pending = this.pendingEvents.get(key);
+    this.pendingEvents.set(key, pending?.affectsReports ? { ...ev, affectsReports: true } : ev);
+    const timerKey = ev.domain;
+    if (this.flushTimers.has(timerKey)) return;
 
     this.flushTimers.set(
-      key,
+      timerKey,
       setTimeout(() => {
-        this.flushTimers.delete(key);
-        const item = this.pendingEvents.get(key);
-        if (!item) return;
-        this.pendingEvents.delete(key);
-        this.dispatch([item], true);
+        this.flushTimers.delete(timerKey);
+        const batch = [...this.pendingEvents.values()].filter(item => item.domain === ev.domain);
+        for (const item of batch) this.pendingEvents.delete(`${item.domain}:${item.table}`);
+        this.dispatch(batch, true);
       }, getDebounceMsForTable(ev.table)),
     );
   }

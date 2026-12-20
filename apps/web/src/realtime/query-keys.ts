@@ -25,7 +25,16 @@ const WF_STAFF = ['shifts', 'leave_requests', 'shift_swaps'];
 const WF_MGR = [...WF_STAFF, 'attendance_punches', 'attendance_corrections', 'devices', 'alerts', 'purchase_orders', 'stocktakes'];
 const ADM = ['payroll_periods', 'manager_action_requests', 'profiles'];
 
+export const RETAINED_REALTIME_TABLES = new Set(['orders', 'cash_shifts', 'stock_shortages', 'alerts', 'report_refresh_log']);
+export function domainRefreshTables(domain: RealtimeDomain): readonly string[] {
+  return domain === 'ops' ? OPS : domain === 'workforce' ? WF_MGR : domain === 'self' ? ['profiles','devices'] : ['report_refresh_log', ...ADM];
+}
+
 export function resolveDomainTables(domain: RealtimeDomain, ctx: RealtimeRoleContext): TableSubscriptionSpec[] {
+  return resolveOriginalDomainTables(domain, ctx).filter(s => RETAINED_REALTIME_TABLES.has(s.table));
+}
+
+function resolveOriginalDomainTables(domain: RealtimeDomain, ctx: RealtimeRoleContext): TableSubscriptionSpec[] {
   const { userId, role, branchId } = ctx;
   const bf = branchId ? `branch_id=eq.${branchId}` : undefined;
   if (domain === 'self') {
@@ -49,7 +58,7 @@ export function resolveDomainTables(domain: RealtimeDomain, ctx: RealtimeRoleCon
 }
 
 const BRANCH_KEY_MAP: Record<string, readonly string[]> = {
-  orders: ['kds-orders', 'cashier-orders'],
+  orders: ['kds-orders', 'cashier-orders', 'cashier-payments', 'cashier-invoices'],
   payments: ['cashier-payments', 'cashier-orders'],
   cash_shifts: ['cash-shifts'],
   invoices: ['cashier-invoices'],
@@ -62,9 +71,9 @@ const SLOW = new Set(['report_refresh_log', 'payroll_periods', 'manager_action_r
 
 export function getQueryKeysForTable(table: string, branchId: string | null): ReadonlyArray<readonly unknown[]> {
   const mapped = BRANCH_KEY_MAP[table];
-  return mapped && branchId ? mapped.map((k) => [k, branchId]) : [];
+  return mapped ? mapped.map((k) => branchId ? [k, branchId] : [k]) : [];
 }
 
 export function getDebounceMsForTable(table: string): number {
-  return table === 'profiles' ? 100 : FAST.has(table) ? 150 : SLOW.has(table) ? 1_200 : 450;
+  return table === 'profiles' ? 100 : FAST.has(table) ? 400 : SLOW.has(table) ? 1_200 : 450;
 }

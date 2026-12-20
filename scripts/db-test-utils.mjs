@@ -1,6 +1,12 @@
 const VALID_DB_NAME = /^[a-z][a-z0-9_]{0,62}$/;
 
 export const AUTH_STUB_SQL = `
+-- Supabase provides this publication; vanilla local PostgreSQL needs it for migration tests.
+do $$ begin
+  if not exists(select 1 from pg_publication where pubname = 'supabase_realtime') then
+    create publication supabase_realtime;
+  end if;
+end $$;
 create schema if not exists auth;
 create table if not exists auth.users(id uuid primary key);
 create or replace function auth.uid() returns uuid language sql stable as $$

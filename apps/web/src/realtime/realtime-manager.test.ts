@@ -143,22 +143,27 @@ describe('RealtimeManager', () => {
     const orderHandler = created[0]?.handlers.find((h) => h.table === 'orders');
     expect(orderHandler).toBeDefined();
 
-    // Burst of 4 rapid order updates within 150ms debounce window
+    // Burst coalesced within the 400ms debounce window
     orderHandler?.cb({ eventType: 'INSERT', new: { id: 'o-1' } });
     orderHandler?.cb({ eventType: 'UPDATE', new: { id: 'o-1' } });
-    orderHandler?.cb({ eventType: 'UPDATE', new: { id: 'o-2' } });
+    orderHandler?.cb({ eventType: 'UPDATE', new: { id: 'o-2', status: 'paid' } });
     orderHandler?.cb({ eventType: 'UPDATE', new: { id: 'o-3' } });
+    created[0]?.handlers.find(h => h.table === 'stock_shortages')?.cb({ eventType: 'INSERT', new: { id: 'ss-1' } });
 
     expect(invalidateSpy).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(160);
+    vi.advanceTimersByTime(410);
 
-    // Only kds-orders and cashier-orders invalidated once (not cash-shifts or order-menu)
+    // Orders also invalidate related payments and invoices, once per key.
     expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0]?.[0]).toHaveLength(2);
+    expect(listener.mock.calls[0]?.[0]?.[0]?.affectsReports).toBe(true);
     const calledKeys = invalidateSpy.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
     expect(calledKeys).toEqual([
       JSON.stringify(['kds-orders', 'b-1']),
       JSON.stringify(['cashier-orders', 'b-1']),
+      JSON.stringify(['cashier-payments', 'b-1']),
+      JSON.stringify(['cashier-invoices', 'b-1']),
     ]);
 
     manager.disconnectAll();
@@ -270,8 +275,7 @@ describe('RealtimeManager', () => {
         }
         if (role === 'manager' && domain === 'admin') {
           // Manager must always have branch_id filter on branch-scoped tables
-          const payrollSpec = specs.find((s) => s.table === 'payroll_periods');
-          expect(payrollSpec?.filter).toBe('branch_id=eq.b-1');
+          expect(specs.map(s => s.table)).toEqual(['report_refresh_log']);
         }
       }
     }
@@ -293,10 +297,10 @@ describe('RealtimeManager', () => {
     manager.acquire('self', 'p1');
     manager.acquire('ops', 'p2');
     manager.acquire('admin', 'p3');
-    expect(created).toHaveLength(3);
+    expect(created).toHaveLength(2);
 
     manager.disconnectAll();
-    expect(removed).toHaveLength(3);
+    expect(removed).toHaveLength(2);
     expect(manager.getActiveChannelCount()).toBe(0);
     expect(manager.getStatus()).toBe('disconnected');
   });

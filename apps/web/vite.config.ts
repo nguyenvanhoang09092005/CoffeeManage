@@ -95,6 +95,8 @@ export default defineConfig(({ mode }) => {
       legalComments: 'none',
     },
     build: {
+      minify: 'terser',
+      terserOptions: { compress: { passes: 2 }, format: { comments: false } },
       manifest: true,
       sourcemap: false,
       target: 'es2022',
