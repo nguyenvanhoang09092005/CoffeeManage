@@ -27,6 +27,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import {
   CreateEmployeeFormSchema,
   translateAdminUserError,
@@ -375,48 +376,49 @@ export default function AdminUsersPage() {
   }, [users]);
 
   return (
-    <section className="mx-auto max-w-6xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">Quản lý nhân sự &amp; tài khoản</h1>
-          <p className="text-sm text-muted-foreground">
-            {isAdmin
-              ? 'Quản lý hồ sơ nhân viên, phân quyền, hợp đồng lương, duyệt tài khoản và vòng đời tài khoản (yêu cầu MFA AAL2).'
-              : 'Quản lý nhân viên chi nhánh của bạn (thêm nhân viên mới chờ Admin duyệt, sửa cơ bản & tạm dừng — ẩn lương & CCCD).'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">
-            Tự cập nhật · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
-          </span>
-          {client.bulkImportUsers ? (
-            <Button variant="outline" size="sm" onClick={() => setShowImport((p) => !p)}>
-              <Upload className="h-4 w-4" aria-hidden="true" /> Nhập CSV
-            </Button>
-          ) : null}
-          {isAdmin && client.exportUsersCsv ? (
-            <div className="flex items-center gap-1.5">
-              <Button variant="outline" size="sm" onClick={() => void handleExportCsv()}>
-                <Download className="h-4 w-4" aria-hidden="true" /> Xuất CSV
+    <PageContainer as="section">
+      <PageHeader
+        title="Quản lý nhân sự & tài khoản"
+        description={
+          isAdmin
+            ? 'Quản lý hồ sơ nhân viên, phân quyền, hợp đồng lương, duyệt tài khoản và vòng đời tài khoản (yêu cầu MFA AAL2).'
+            : 'Quản lý nhân viên chi nhánh của bạn (thêm nhân viên mới chờ Admin duyệt, sửa cơ bản & tạm dừng — ẩn lương & CCCD).'
+        }
+        actions={
+          <>
+            <span className="text-xs text-muted-foreground">
+              Tự cập nhật ·{' '}
+              {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+            </span>
+            {client.bulkImportUsers ? (
+              <Button variant="outline" size="sm" onClick={() => setShowImport((p) => !p)}>
+                <Upload className="h-4 w-4" aria-hidden="true" /> Nhập CSV
               </Button>
-              <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={exportSensitive}
-                  onChange={(e) => setExportSensitive(e.target.checked)}
-                />
-                Kèm CCCD/lương
-              </label>
-            </div>
-          ) : null}
-          {isAdmin || isManager ? (
-            <Button size="sm" onClick={() => setShowCreate((prev) => !prev)}>
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              {showCreate ? 'Đóng biểu mẫu' : 'Thêm nhân viên'}
-            </Button>
-          ) : null}
-        </div>
-      </div>
+            ) : null}
+            {isAdmin && client.exportUsersCsv ? (
+              <div className="flex items-center gap-1.5">
+                <Button variant="outline" size="sm" onClick={() => void handleExportCsv()}>
+                  <Download className="h-4 w-4" aria-hidden="true" /> Xuất CSV
+                </Button>
+                <label className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={exportSensitive}
+                    onChange={(e) => setExportSensitive(e.target.checked)}
+                  />
+                  Kèm CCCD/lương
+                </label>
+              </div>
+            ) : null}
+            {isAdmin || isManager ? (
+              <Button size="sm" onClick={() => setShowCreate((prev) => !prev)}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                {showCreate ? 'Đóng biểu mẫu' : 'Thêm nhân viên'}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {/* G6.9 HR Summary Dashboard strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -1061,6 +1063,6 @@ export default function AdminUsersPage() {
           )}
         </CardContent>
       </Card>
-    </section>
+    </PageContainer>
   );
 }

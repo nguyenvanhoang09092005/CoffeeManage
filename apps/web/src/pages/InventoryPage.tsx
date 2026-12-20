@@ -7,6 +7,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { useInventory } from '../features/inventory/inventory-context';
 import {
   ADMIN_VARIANCE_THRESHOLD_VND,
@@ -345,18 +346,17 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
   ];
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Kho nguyên liệu</h1>
-          <p className="text-sm text-muted-foreground">
-            Xuất FEFO, giá vốn bình quân gia quyền, tự trừ khi đơn thanh toán (paid).
-          </p>
-        </div>
-        <span className="text-xs text-muted-foreground">
-          Tự cập nhật qua Realtime/fallback · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
-        </span>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Kho nguyên liệu"
+        description="Xuất FEFO, giá vốn bình quân gia quyền, tự trừ khi đơn thanh toán (paid)."
+        actions={
+          <span className="text-xs text-muted-foreground">
+            Tự cập nhật qua Realtime/fallback ·{' '}
+            {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+          </span>
+        }
+      />
 
       <div role="tablist" aria-label="Phân hệ kho" className="flex flex-wrap gap-2">
         {tabs.map((item) => (
@@ -900,6 +900,6 @@ export default function InventoryPage({ todayIso }: InventoryPageProps) {
           </Card>
         </div>
       ) : null}
-    </div>
+    </PageContainer>
   );
 }

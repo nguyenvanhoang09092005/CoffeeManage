@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { ConfirmDeleteDialog } from '../components/ui/ConfirmDeleteDialog';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import {
   addDaysToDateKey,
   formatVietnamHm,
@@ -270,15 +271,12 @@ export default function StaffShiftsPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold">Ca của tôi &amp; Lịch chi nhánh</h1>
-          <p className="text-sm text-muted-foreground">
-            Tuần {weekStart} → {addDaysToDateKey(weekStart, 6)}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <PageContainer>
+      <PageHeader
+        title="Ca của tôi & Lịch chi nhánh"
+        description={`Tuần ${weekStart} → ${addDaysToDateKey(weekStart, 6)}`}
+        actions={
+          <>
           <Button
             type="button"
             variant={scope === 'mine' ? 'default' : 'outline'}
@@ -311,8 +309,9 @@ export default function StaffShiftsPage() {
           >
             Tuần sau
           </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {error && <Alert variant="destructive">{error}</Alert>}
       {realtimeNotice && <Alert variant="default">{realtimeNotice}</Alert>}
@@ -607,6 +606,6 @@ export default function StaffShiftsPage() {
         onCancel={() => setDeleteAvailabilityTarget(null)}
         onConfirm={() => void handleDeleteAvailability()}
       />
-    </div>
+    </PageContainer>
   );
 }

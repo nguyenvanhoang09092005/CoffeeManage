@@ -10,6 +10,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { PageContainer } from '../layouts/PageLayout';
 import { buildCloudinaryMenuUrl } from '../features/operations/cloudinary-url';
 import { formatShortTime, formatVnd } from '../features/operations/format';
 import type { QueuedOrderEntry } from '../features/operations/offline-store';
@@ -348,7 +349,7 @@ export default function OrderPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 pb-24">
+    <PageContainer className="pb-24">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <PosNavTabs />
         <div className="flex items-center gap-2">
@@ -446,7 +447,7 @@ export default function OrderPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
               {visibleItems.map((item) => {
                 const inCart = cart.find((line) => line.item.id === item.id);
                 const imgSrc = buildCloudinaryMenuUrl(item.imageUrl, 320);
@@ -595,6 +596,6 @@ export default function OrderPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageContainer>
   );
 }

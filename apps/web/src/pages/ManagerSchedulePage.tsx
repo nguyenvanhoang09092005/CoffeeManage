@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { ConfirmDeleteDialog } from '../components/ui/ConfirmDeleteDialog';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import {
   addDaysToDateKey,
   buildVietnamIso,
@@ -497,15 +498,12 @@ export default function ManagerSchedulePage() {
   const pendingSwaps = swaps.filter((s) => s.status === 'pending');
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold">Xếp lịch &amp; duyệt nghỉ / đổi ca</h1>
-          <p className="text-sm text-muted-foreground">
-            Tuần {weekStart} → {weekDays[6]} · {draftCount > 0 ? `${draftCount} ca nháp` : 'Đã công bố đủ'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <PageContainer>
+      <PageHeader
+        title="Xếp lịch & duyệt nghỉ / đổi ca"
+        description={`Tuần ${weekStart} → ${weekDays[6]} · ${draftCount > 0 ? `${draftCount} ca nháp` : 'Đã công bố đủ'}`}
+        actions={
+          <>
           <Button
             type="button"
             variant="outline"
@@ -547,8 +545,9 @@ export default function ManagerSchedulePage() {
           >
             Công bố tuần ({draftCount})
           </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {error && <Alert variant="destructive">{error}</Alert>}
       {notice && <Alert variant="default">{notice}</Alert>}
@@ -1021,6 +1020,6 @@ export default function ManagerSchedulePage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageContainer>
   );
 }

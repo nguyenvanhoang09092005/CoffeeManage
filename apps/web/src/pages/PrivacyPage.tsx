@@ -4,6 +4,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Label } from '../components/ui/label';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { usePrivacy } from '../features/privacy/privacy-context';
 import {
   CreateDataRequestSchema,
@@ -112,13 +113,11 @@ export default function PrivacyPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 className="text-xl font-semibold">Quyền riêng tư & Dữ liệu cá nhân</h1>
-        <p className="text-sm text-muted-foreground">
-          Thực hiện theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025/NĐ-CP.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Quyền riêng tư & Dữ liệu cá nhân"
+        description="Thực hiện theo Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 và Nghị định 356/2025/NĐ-CP."
+      />
 
       {error && (
         <Alert variant="destructive">
@@ -130,6 +129,8 @@ export default function PrivacyPage() {
           <AlertDescription>{notice}</AlertDescription>
         </Alert>
       )}
+
+      <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
 
       <Card>
         <CardHeader>
@@ -223,7 +224,7 @@ export default function PrivacyPage() {
                 id="data-request-kind"
                 value={kind}
                 onChange={(e) => setKind(e.target.value as DataRequestKind)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                className="ui-select w-full"
               >
                 <option value="access">{KIND_LABELS.access}</option>
                 <option value="rectify">{KIND_LABELS.rectify}</option>
@@ -277,6 +278,7 @@ export default function PrivacyPage() {
           </div>
         </CardContent>
       </Card>
-    </div>
+      </div>
+    </PageContainer>
   );
 }

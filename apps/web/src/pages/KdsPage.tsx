@@ -8,6 +8,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { PageContainer } from '../layouts/PageLayout';
 import {
   formatShortTime,
   formatVnd,
@@ -164,7 +165,7 @@ export default function KdsPage() {
   const orders = ordersQuery.data ?? [];
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
+    <PageContainer size="full">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <PosNavTabs />
         <div className="flex items-center gap-2">
@@ -213,7 +214,7 @@ export default function KdsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {orders.map((order) => {
             const nextAction = getNextKdsAction(order.status);
             const isVoiding = voidingOrderId === order.id;
@@ -225,7 +226,7 @@ export default function KdsPage() {
                 className={order.status === 'sent' ? 'border-accent shadow-sm' : ''}
               >
                 <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center justify-between gap-2 text-base">
+                  <CardTitle className="flex items-center justify-between gap-2 text-lg">
                     <span className="truncate">
                       {order.tableLabel || 'Mang đi'} · #{shortOrderCode(order.id)}
                     </span>
@@ -238,14 +239,14 @@ export default function KdsPage() {
                   </p>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
-                  <ul className="flex flex-col gap-1.5 text-sm">
+                  <ul className="flex flex-col gap-2 text-base">
                     {order.items.map((item) => (
-                      <li key={item.id} className="flex flex-col rounded bg-muted/40 px-2.5 py-1.5">
-                        <span className="font-medium">
+                      <li key={item.id} className="flex flex-col rounded-lg bg-muted/40 px-3 py-2">
+                        <span className="font-semibold">
                           {item.qty}× {item.menuItemName ?? item.menuItemId.slice(0, 8)}
                         </span>
                         {item.note ? (
-                          <span className="text-xs text-accent">Ghi chú: {item.note}</span>
+                          <span className="text-sm font-medium text-accent">Ghi chú: {item.note}</span>
                         ) : null}
                       </li>
                     ))}
@@ -328,6 +329,6 @@ export default function KdsPage() {
           })}
         </div>
       )}
-    </div>
+    </PageContainer>
   );
 }

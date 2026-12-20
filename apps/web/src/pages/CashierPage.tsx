@@ -13,6 +13,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { PageContainer } from '../layouts/PageLayout';
 import {
   CASH_SHIFT_STATUS_LABELS,
   formatShortTime,
@@ -281,7 +282,7 @@ export default function CashierPage() {
   });
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+    <PageContainer size="full" className="gap-5">
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
         <PosNavTabs />
         {activeShift ? (
@@ -701,6 +702,6 @@ export default function CashierPage() {
           )}
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }

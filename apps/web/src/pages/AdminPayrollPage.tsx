@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { useOptionalAdminUsers, type BranchChoice } from '../features/admin-users/api-admin-users-client';
 import { usePayroll } from '../features/payroll/payroll-context';
 import { useRealtimeTables } from '../realtime/RealtimeProvider';
@@ -89,27 +90,30 @@ export default function AdminPayrollPage() {
   }
 
   return (
-    <section className="mx-auto max-w-4xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Bảng lương &amp; duyệt kỳ lương</h1>
-        <Button size="sm" onClick={() => setShowCreate((p) => !p)}>
-          {showCreate ? 'Đóng biểu mẫu' : 'Tạo kỳ lương mới'}
-        </Button>
-      </div>
+    <PageContainer as="section">
+      <PageHeader
+        title="Bảng lương & duyệt kỳ lương"
+        description="Quy trình: Nháp → Quản lý rà giờ công → Admin duyệt (MFA) → Khóa. Kỳ đã khóa không sửa được; sai sót điều chỉnh ở kỳ sau."
+        actions={
+          <Button size="sm" onClick={() => setShowCreate((p) => !p)}>
+            {showCreate ? 'Đóng biểu mẫu' : 'Tạo kỳ lương mới'}
+          </Button>
+        }
+      />
       {showCreate ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Tạo kỳ lương mới</CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={(e) => void handleCreatePeriod(e)} className="grid gap-3 sm:grid-cols-2">
+            <form onSubmit={(e) => void handleCreatePeriod(e)} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1">
                 <Label htmlFor="payroll-branch">Chi nhánh</Label>
                 <select
                   id="payroll-branch"
                   value={newBranchId}
                   onChange={(e) => setNewBranchId(e.target.value)}
-                  className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                  className="ui-select w-full"
                   required
                 >
                   {branches.map((b) => (
@@ -149,7 +153,7 @@ export default function AdminPayrollPage() {
                   required
                 />
               </div>
-              <div className="flex justify-end gap-2 sm:col-span-2">
+              <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-4">
                 <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>
                   Hủy
                 </Button>
@@ -168,13 +172,10 @@ export default function AdminPayrollPage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      <p className="text-sm text-muted-foreground">
-        Quy trình: Nháp → Quản lý rà giờ công → Admin duyệt (MFA) → Khóa. Kỳ đã khóa
-        không sửa được; sai sót điều chỉnh ở kỳ sau.
-      </p>
       {message ? <p role="status" className="text-sm">{message}</p> : null}
 
       {periods.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có kỳ lương.</p> : null}
+      <div className="grid gap-4 lg:grid-cols-2">
       {periods.map((period) => (
         <Card key={period.id}>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
@@ -220,6 +221,7 @@ export default function AdminPayrollPage() {
           </CardContent>
         </Card>
       ))}
+      </div>
 
       {slips ? (
         <Card>
@@ -227,36 +229,38 @@ export default function AdminPayrollPage() {
             <CardTitle>Phiếu lương trong kỳ</CardTitle>
           </CardHeader>
           <CardContent>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-muted-foreground">
-                  <th className="py-1">Nhân viên</th>
-                  <th className="py-1 text-right">Gross</th>
-                  <th className="py-1 text-right">BH NLĐ</th>
-                  <th className="py-1 text-right">Thuế</th>
-                  <th className="py-1 text-right">Thực lĩnh</th>
-                </tr>
-              </thead>
-              <tbody>
-                {slips.items.map((s) => (
-                  <tr key={s.id} className="border-t border-border">
-                    <td className="py-1">
-                      {s.employee_name}
-                      {s.warnings.some((w) => w.code === 'BELOW_MIN_WAGE') ? (
-                        <Badge variant="accent" className="ml-2">Dưới lương tối thiểu</Badge>
-                      ) : null}
-                    </td>
-                    <td className="py-1 text-right tabular-nums">{formatVnd(s.gross_vnd)}</td>
-                    <td className="py-1 text-right tabular-nums">{formatVnd(s.insurance_employee_vnd)}</td>
-                    <td className="py-1 text-right tabular-nums">{formatVnd(s.pit_vnd)}</td>
-                    <td className="py-1 text-right font-semibold tabular-nums">{formatVnd(s.net_vnd)}</td>
+            <div className="ui-table-wrap">
+              <table className="ui-table min-w-[600px]">
+                <thead>
+                  <tr>
+                    <th className="ui-th">Nhân viên</th>
+                    <th className="ui-th text-right">Gross</th>
+                    <th className="ui-th text-right">BH NLĐ</th>
+                    <th className="ui-th text-right">Thuế</th>
+                    <th className="ui-th text-right">Thực lĩnh</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {slips.items.map((s) => (
+                    <tr key={s.id} className="transition-colors hover:bg-muted/35">
+                      <td className="ui-td font-medium">
+                        {s.employee_name}
+                        {s.warnings.some((w) => w.code === 'BELOW_MIN_WAGE') ? (
+                          <Badge variant="accent" className="ml-2">Dưới lương tối thiểu</Badge>
+                        ) : null}
+                      </td>
+                      <td className="ui-td text-right tabular-nums">{formatVnd(s.gross_vnd)}</td>
+                      <td className="ui-td text-right tabular-nums">{formatVnd(s.insurance_employee_vnd)}</td>
+                      <td className="ui-td text-right tabular-nums">{formatVnd(s.pit_vnd)}</td>
+                      <td className="ui-td text-right font-semibold tabular-nums">{formatVnd(s.net_vnd)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </CardContent>
         </Card>
       ) : null}
-    </section>
+    </PageContainer>
   );
 }

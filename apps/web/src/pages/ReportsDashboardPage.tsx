@@ -15,6 +15,7 @@ import {
 } from '../components/reports/WidgetSkeletons';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { useInventory } from '../features/inventory/inventory-context';
 import {
   classifyReportError,
@@ -629,19 +630,12 @@ export default function ReportsDashboardPage() {
   }, [comparisonMeta, from, to]);
 
   return (
-    <div className="space-y-4">
-      {/* Header + compact actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">
-            {isAdmin ? 'Báo cáo tổng hợp toàn hệ thống' : 'Báo cáo vận hành chi nhánh'}
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            Nhìn nhanh tình trạng quán, KPI so mốc và việc cần xử lý ngay.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+    <PageContainer>
+      <PageHeader
+        title={isAdmin ? 'Báo cáo tổng hợp toàn hệ thống' : 'Báo cáo vận hành chi nhánh'}
+        description="Nhìn nhanh tình trạng quán, KPI so mốc và việc cần xử lý ngay."
+        actions={
+          <>
           <Button
             type="button"
             variant="outline"
@@ -687,8 +681,9 @@ export default function ReportsDashboardPage() {
             <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
             Xuất XLSX
           </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Single-row Filter Bar */}
       <section
@@ -935,6 +930,6 @@ export default function ReportsDashboardPage() {
           <strong>Dữ liệu chưa khả dụng từ API hiện tại:</strong> chiều thứ trong tuần (ma trận giờ × thứ), tỷ lệ đơn hủy/hoàn, và thời gian pha chế trung bình. Mục tiêu doanh thu và ngưỡng cảnh báo được lưu trên thiết bị này.
         </footer>
       ) : null}
-    </div>
+    </PageContainer>
   );
 }

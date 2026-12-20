@@ -19,6 +19,7 @@ import {
   CardTitle,
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { useAttendance } from '../features/attendance/attendance-context';
 import { useRealtimeTables } from '../realtime/RealtimeProvider';
 import {
@@ -192,33 +193,33 @@ export default function ManagerAttendancePage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl py-8 text-center text-sm text-muted-foreground">
-        Đang tải dữ liệu quản lý chấm công...
-      </div>
+      <PageContainer>
+        <div className="py-8 text-center text-sm text-muted-foreground">
+          Đang tải dữ liệu quản lý chấm công...
+        </div>
+      </PageContainer>
     );
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Quản lý chấm công</h1>
-          <p className="text-sm text-muted-foreground">
-            Cảnh báo bất thường, duyệt sửa công, duyệt đổi thiết bị và tổng hợp ngày công
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Badge variant={openAlertsCount > 0 ? 'destructive' : 'outline'}>
-            {openAlertsCount} cảnh báo mở
-          </Badge>
-          <Badge variant={pendingCorrectionsCount > 0 ? 'accent' : 'outline'}>
-            {pendingCorrectionsCount} sửa công chờ duyệt
-          </Badge>
-          <Badge variant={pendingDevices.length > 0 ? 'accent' : 'outline'}>
-            {pendingDevices.length} thiết bị chờ duyệt
-          </Badge>
-        </div>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Quản lý chấm công"
+        description="Cảnh báo bất thường, duyệt sửa công, duyệt đổi thiết bị và tổng hợp ngày công"
+        actions={
+          <>
+            <Badge variant={openAlertsCount > 0 ? 'destructive' : 'outline'}>
+              {openAlertsCount} cảnh báo mở
+            </Badge>
+            <Badge variant={pendingCorrectionsCount > 0 ? 'accent' : 'outline'}>
+              {pendingCorrectionsCount} sửa công chờ duyệt
+            </Badge>
+            <Badge variant={pendingDevices.length > 0 ? 'accent' : 'outline'}>
+              {pendingDevices.length} thiết bị chờ duyệt
+            </Badge>
+          </>
+        }
+      />
 
       {feedback ? <Alert variant={feedback.variant}>{feedback.text}</Alert> : null}
 
@@ -548,6 +549,6 @@ export default function ManagerAttendancePage() {
           )}
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }

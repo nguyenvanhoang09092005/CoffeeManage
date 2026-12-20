@@ -15,6 +15,7 @@ import {
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { useOptionalAdminUsers } from '../features/admin-users/api-admin-users-client';
 
 export function AccountPage() {
@@ -57,7 +58,11 @@ export function AccountPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg space-y-4">
+    <PageContainer size="narrow">
+      <PageHeader
+        title="Tài khoản & bảo mật"
+        description="Thông tin vai trò, xác thực hai lớp và đổi mật khẩu nội bộ."
+      />
       {profile?.mustChangePassword ? (
         <Alert variant="destructive" data-testid="force-password-change-banner">
           Bạn đang sử dụng mật khẩu tạm. Vui lòng đổi sang mật khẩu mới (≥12 ký tự, đủ hoa/thường/số/ký tự đặc biệt) để tiếp tục sử dụng hệ thống.
@@ -148,7 +153,7 @@ export function AccountPage() {
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }
 

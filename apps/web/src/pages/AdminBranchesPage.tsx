@@ -12,6 +12,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { ConfirmDeleteDialog } from '../components/ui/ConfirmDeleteDialog';
 import { Input } from '../components/ui/input';
+import { EmptyState, PageContainer, PageHeader } from '../layouts/PageLayout';
 import { useRefreshFallback } from '../realtime/use-refresh-fallback';
 import {
   BranchFormSchema,
@@ -218,24 +219,27 @@ export default function AdminBranchesPage() {
   }
 
   return (
-    <section className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">Quản lý chi nhánh</h1>
-          <p className="text-sm text-muted-foreground">
-            Cấu hình thông tin chi nhánh, vùng lương tối thiểu (I–IV), tọa độ geofence chấm công và
-            giờ mở cửa.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">
-            Tự cập nhật · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
-          </span>
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4" aria-hidden="true" /> Thêm chi nhánh
-          </Button>
-        </div>
-      </div>
+    <PageContainer as="section">
+      <PageHeader
+        title="Quản lý chi nhánh"
+        description="Cấu hình thông tin chi nhánh, vùng lương tối thiểu (I–IV), tọa độ geofence chấm công và giờ mở cửa."
+        badge={
+          <Badge variant="outline" className="tabular-nums">
+            {branches.length} chi nhánh
+          </Badge>
+        }
+        actions={
+          <>
+            <span className="text-xs text-muted-foreground">
+              Tự cập nhật ·{' '}
+              {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+            </span>
+            <Button size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Thêm chi nhánh
+            </Button>
+          </>
+        }
+      />
 
       {error ? (
         <div
@@ -264,7 +268,7 @@ export default function AdminBranchesPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={(e) => void handleSubmit(e)} className="grid gap-3 sm:grid-cols-2">
+            <form onSubmit={(e) => void handleSubmit(e)} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Tên chi nhánh *</span>
                 <Input
@@ -279,7 +283,7 @@ export default function AdminBranchesPage() {
                 <select
                   value={wageRegion}
                   onChange={(e) => setWageRegion(Number(e.target.value) as 1 | 2 | 3 | 4)}
-                  className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                  className="ui-select w-full"
                 >
                   {WAGE_REGIONS.map((r) => (
                     <option key={r.value} value={r.value}>
@@ -288,7 +292,15 @@ export default function AdminBranchesPage() {
                   ))}
                 </select>
               </label>
-              <label className="space-y-1 text-sm sm:col-span-2">
+              <label className="space-y-1 text-sm">
+                <span className="font-medium">Giờ mở cửa</span>
+                <Input
+                  value={openingHours}
+                  onChange={(e) => setOpeningHours(e.target.value)}
+                  placeholder="07:00 - 22:00"
+                />
+              </label>
+              <label className="space-y-1 text-sm sm:col-span-2 lg:col-span-3">
                 <span className="font-medium">Địa chỉ</span>
                 <Input
                   value={address}
@@ -339,15 +351,7 @@ export default function AdminBranchesPage() {
                   required
                 />
               </label>
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Giờ mở cửa</span>
-                <Input
-                  value={openingHours}
-                  onChange={(e) => setOpeningHours(e.target.value)}
-                  placeholder="07:00 - 22:00"
-                />
-              </label>
-              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <label className="flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-3">
                 <input
                   type="checkbox"
                   checked={isActive}
@@ -355,7 +359,7 @@ export default function AdminBranchesPage() {
                 />
                 <span>Đang hoạt động</span>
               </label>
-              <div className="flex justify-end gap-2 sm:col-span-2">
+              <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3">
                 <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
                   Hủy
                 </Button>
@@ -381,11 +385,13 @@ export default function AdminBranchesPage() {
               Đang tải danh sách chi nhánh...
             </p>
           ) : branches.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              Chưa có chi nhánh nào.
-            </p>
+            <EmptyState
+              icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
+              title="Chưa có chi nhánh nào"
+              description="Bấm Thêm chi nhánh để khởi tạo điểm bán đầu tiên."
+            />
           ) : (
-            <div className="space-y-3">
+            <div className="grid gap-3 xl:grid-cols-2">
               {branches.map((b) => {
                 const active = b.is_active ?? true;
                 return (
@@ -453,6 +459,6 @@ export default function AdminBranchesPage() {
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void handleDelete()}
       />
-    </section>
+    </PageContainer>
   );
 }

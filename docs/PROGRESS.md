@@ -1,8 +1,8 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **OPTIMIZE-PROJECT hoàn tất — dọn repo, debounce/memo web, graceful shutdown API, `.dockerignore`/`.gitattributes`, Dependabot/CODEOWNERS/templates/README, merge & push `main`**
-- **Task kế tiếp (đúng 1 việc):** DỪNG OPT-P6; chờ người dùng giao việc mới
+- Phase hiện tại: **UI-WIDE-LAYOUT hoàn tất trên nhánh `feat/ui-wide-layout` — layout rộng `max-w-[1760px]` (`PageContainer`/`PageHeader`/`EmptyState`/`ToggleSwitch`), sidebar thu gọn nhớ `localStorage`, thiết kế lại `/manager/menu` (ảnh 4:3 Cloudinary `w_600,h_450,c_fill`, chip nhóm, drawer sửa món, phân trang), đồng bộ 18 trang**
+- **Task kế tiếp (đúng 1 việc):** Review/merge `feat/ui-wide-layout` vào `main`; chờ người dùng giao việc mới
 - Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
 
 ## Checklist phase

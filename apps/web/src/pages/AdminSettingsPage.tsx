@@ -6,6 +6,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { useRefreshFallback } from '../realtime/use-refresh-fallback';
 import {
   translateAdminUserError,
@@ -124,22 +125,22 @@ export default function AdminSettingsPage() {
   }
 
   return (
-    <section className="mx-auto max-w-3xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold">
+    <PageContainer as="section">
+      <PageHeader
+        title={
+          <span className="inline-flex items-center gap-2">
             <Settings className="h-5 w-5" aria-hidden="true" />
             Cài đặt hệ thống &amp; Mật khẩu mặc định
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Quản lý mật khẩu khởi tạo, quy trình duyệt tài khoản Quản lý tạo và hạn mức vận hành
-            (chỉ Admin + MFA AAL2).
-          </p>
-        </div>
-        <span className="text-xs text-muted-foreground">
-          Tự cập nhật · {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
-        </span>
-      </div>
+          </span>
+        }
+        description="Quản lý mật khẩu khởi tạo, quy trình duyệt tài khoản Quản lý tạo và hạn mức vận hành (chỉ Admin + MFA AAL2)."
+        actions={
+          <span className="text-xs text-muted-foreground">
+            Tự cập nhật ·{' '}
+            {lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleTimeString('vi-VN') : 'chưa có mốc'}
+          </span>
+        }
+      />
 
       {error ? (
         <Alert variant="destructive">
@@ -149,15 +150,19 @@ export default function AdminSettingsPage() {
       ) : null}
 
       {feedback ? (
-        <div role="status" className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
-          {feedback}
-        </div>
+        <Alert>
+          <AlertDescription>{feedback}</AlertDescription>
+        </Alert>
       ) : null}
 
       {loading ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">Đang tải cài đặt...</p>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="ui-skeleton h-64 w-full" />
+          <div className="ui-skeleton h-64 w-full" />
+        </div>
       ) : (
-        <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
+        <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
+          <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
@@ -304,6 +309,8 @@ export default function AdminSettingsPage() {
             </CardContent>
           </Card>
 
+          </div>
+
           <div className="flex justify-end">
             <Button type="submit" disabled={saving}>
               <Save className="h-4 w-4" aria-hidden="true" />
@@ -312,6 +319,6 @@ export default function AdminSettingsPage() {
           </div>
         </form>
       )}
-    </section>
+    </PageContainer>
   );
 }

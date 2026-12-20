@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { usePayroll } from '../features/payroll/payroll-context';
 import { formatMinutes, formatVnd } from '../features/payroll/payroll-format';
 import type { Payslip } from '../features/payroll/types';
@@ -48,8 +49,11 @@ export default function StaffPayslipsPage() {
   }
 
   return (
-    <section className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-xl font-bold">Phiếu lương của tôi</h1>
+    <PageContainer as="section" size="narrow">
+      <PageHeader
+        title="Phiếu lương của tôi"
+        description="Danh sách phiếu lương đã khóa và tải bản PDF."
+      />
       {error ? (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
           <span>{error}</span>
@@ -95,6 +99,6 @@ export default function StaffPayslipsPage() {
           </CardContent>
         </Card>
       ))}
-    </section>
+    </PageContainer>
   );
 }

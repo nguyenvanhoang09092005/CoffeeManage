@@ -4,6 +4,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { usePrivacy } from '../features/privacy/privacy-context';
 import {
   ResolveDataRequestSchema,
@@ -99,14 +100,11 @@ export default function AdminPrivacyPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 className="text-xl font-semibold">Quản trị Pháp lý Dữ liệu (NĐ 356/2025)</h1>
-        <p className="text-sm text-muted-foreground">
-          Xử lý yêu cầu dữ liệu cá nhân, theo dõi bản ghi đồng ý và chạy tác vụ lưu trữ/ẩn danh (yêu
-          cầu MFA AAL2).
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Quản trị Pháp lý Dữ liệu (NĐ 356/2025)"
+        description="Xử lý yêu cầu dữ liệu cá nhân, theo dõi bản ghi đồng ý và chạy tác vụ lưu trữ/ẩn danh (yêu cầu MFA AAL2)."
+      />
 
       {error && (
         <Alert variant="destructive">
@@ -175,6 +173,7 @@ export default function AdminPrivacyPage() {
         </CardContent>
       </Card>
 
+      <div className="grid gap-5 xl:grid-cols-2 xl:items-start">
       <Card>
         <CardHeader>
           <CardTitle>Tác vụ Lưu trữ & Ẩn danh (legal_params.retention_*)</CardTitle>
@@ -240,6 +239,7 @@ export default function AdminPrivacyPage() {
           )}
         </CardContent>
       </Card>
-    </div>
+      </div>
+    </PageContainer>
   );
 }

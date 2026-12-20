@@ -23,6 +23,7 @@ import {
   CardTitle,
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { PageContainer, PageHeader } from '../layouts/PageLayout';
 import { Label } from '../components/ui/label';
 import { useAttendance } from '../features/attendance/attendance-context';
 import {
@@ -323,27 +324,27 @@ export default function StaffAttendancePage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-2xl py-8 text-center text-sm text-muted-foreground">
-        Đang tải dữ liệu chấm công...
-      </div>
+      <PageContainer size="narrow">
+        <div className="py-8 text-center text-sm text-muted-foreground">
+          Đang tải dữ liệu chấm công...
+        </div>
+      </PageContainer>
     );
   }
 
   const todayLocked = Boolean(todayRecord?.isLocked);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Chấm công</h1>
-          <p className="text-sm text-muted-foreground">
-            {branchConfig?.name ?? 'Chi nhánh'} · Giờ máy chủ &amp; xác thực vị trí
-          </p>
-        </div>
-        <Badge variant={nextKind === 'out' ? 'default' : 'outline'}>
-          {nextKind === 'out' ? 'Đang trong ca' : 'Chưa vào ca'}
-        </Badge>
-      </div>
+    <PageContainer size="narrow">
+      <PageHeader
+        title="Chấm công"
+        description={`${branchConfig?.name ?? 'Chi nhánh'} · Giờ máy chủ & xác thực vị trí`}
+        actions={
+          <Badge variant={nextKind === 'out' ? 'default' : 'outline'}>
+            {nextKind === 'out' ? 'Đang trong ca' : 'Chưa vào ca'}
+          </Badge>
+        }
+      />
 
       {feedback ? (
         <Alert variant={feedback.variant}>{feedback.text}</Alert>
@@ -675,6 +676,6 @@ export default function StaffAttendancePage() {
           )}
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }
