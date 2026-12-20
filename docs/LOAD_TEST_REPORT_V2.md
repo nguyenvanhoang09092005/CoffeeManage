@@ -59,3 +59,18 @@ Hai báo cáo chạy ở thời điểm và trạng thái burst credit khác nha
 Realtime orders vẫn nhận đủ kết nối nhưng delivery p95 20,43 giây ở 20 VU, cho thấy fan-out/backlog cần theo dõi khi nhiều thiết bị cùng mở KDS. HTTP p95 đạt SLA không đồng nghĩa Realtime delivery đạt SLA tương tự.
 
 RTT khoảng 240 ms từ eu-west-1 là giới hạn vùng mạng, không sửa được bằng code; muốn giảm cần đổi region hoặc gói. Không thay đổi `pay_and_complete_order`, FEFO/BQGQ hay RLS trong bước này.
+
+## OPT-P4 B1 — hiệu chỉnh lại delivery p95
+
+Các số RT delivery 20–24 giây ở phần trên **không phải** latency INSERT. Runner cũ đặt mốc từ lúc gọi `submit_order` nhưng ghi mọi `orders` callback, gồm UPDATE `preparing/ready/served/paid`, vào cùng mẫu. Một UPDATE muộn vì thế bị tính như event tạo đơn. Runner cũ cũng không lưu `commit_timestamp` DB và không kiểm clock skew.
+
+Đã chạy đúng một phiên Realtime-only `mxvrqq6e_4610` (2026-12-20 11:34:35–11:38:59 UTC), gồm nhịp gần 1 đơn/phút/VU rồi nhịp test 1 đơn/giây/VU. Mỗi pha đo 9 lần `SELECT clock_timestamp()` trước/sau. Offset trung vị DB-local khoảng **−2.755 giây** (DB chậm hơn máy), được đưa vào công thức `local_receive - db_commit + offset`; chỉ tính INSERT đầu tiên của mỗi order.
+
+| Nhịp | VU | Đơn | Event / coverage | p50 hiệu chỉnh | p95 hiệu chỉnh |
+|---|---:|---:|---:|---:|---:|
+| ~1 đơn/phút/VU | 5 | 5 | 5/5 (100%) | 552,11ms | 1.283,11ms |
+| ~1 đơn/phút/VU | 10 | 10 | 10/10 (100%) | 423,54ms | 653,04ms |
+| Tốc độ test 1 đơn/s/VU | 5 | 126 | 126/126 (100%) | 408,10ms | 654,10ms |
+| Tốc độ test 1 đơn/s/VU | 10 | 261 | 261/261 (100%) | 383,11ms | 657,11ms |
+
+**Kết luận B1:** lỗi nằm ở phép đo, không phải hệ thống Realtime. E2E hai trình duyệt 0,5–0,7 giây phù hợp với p50/p95 mới; không sửa fan-out hay đăng ký channel. `run-stepped-load.mjs` nay chỉ ghép event INSERT đầu tiên theo `id/client_key` và dùng `commit_timestamp`. Raw evidence: `tmp/OPT_P4_REALTIME_CALIBRATION.json`; cleanup `branches/orders/profiles/auth_users = 0`.

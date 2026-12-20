@@ -135,3 +135,18 @@ T5/T6/menu chấp nhận polling ≤45s + 10s dung sai, không đòi event từ 
 Cleanup: 0 e2e branches/profiles/authUsers/menuItems/orders; 9/9 trigger phục hồi; số business rows về baseline trước test. Không chạy tải trong bước này.
 
 CI PASS: 180 web, 98 API, 70 scripts, 556 SQL assertions + concurrency, RLS49. Budget theo duyệt: initial200KB/route250KB/total330KB. Admin users/payroll tách riêng; build initial185,2KB, route nặng nhất235,1KB, total297,9KB. Không suy ra độ trễ <1,5s ở 20 VUs từ các test chức năng này.
+
+## Sau OPT-P3 — OPT-P4 Bước 1: hiệu chỉnh Realtime delivery
+
+Runner cũ `tests/perf/run-stepped-load.mjs` đặt mốc gửi trước HTTP `submit_order` nhưng ghi **mọi** callback `orders` (INSERT và các UPDATE tiếp theo) vào cùng mẫu từ lúc tạo đơn. Vì vậy một UPDATE đến sau đó bị tính như độ trễ INSERT. Runner cũng không lưu `commit_timestamp` của Realtime và không đo clock skew DB/local.
+
+Đã chạy đúng **một** phiên Realtime-only `mxvrqq6e_4610` (`2026-12-20T11:34:35Z–11:38:59Z`), gồm 5/10 VU ở nhịp gần 1 đơn/phút/VU và 5/10 VU ở nhịp test 1 đơn/giây/VU. Mỗi pha có 9 mẫu `SELECT clock_timestamp()` trước/sau; DB chậm hơn đồng hồ máy khoảng **2.755ms**, ổn định trong các pha (p95 RTT truy vấn clock 0,23–0,32s). Độ trễ hiệu chỉnh = giờ nhận máy − `commit_timestamp` DB + offset DB-local; chỉ lấy **event INSERT đầu tiên của mỗi order**.
+
+| Nhịp | VU | Đơn | Event đo / coverage | p50 đã hiệu chỉnh | p95 đã hiệu chỉnh |
+|---|---:|---:|---:|---:|---:|
+| ~1 đơn/phút/VU | 5 | 5 | 5/5 (100%) | 552,11ms | 1.283,11ms |
+| ~1 đơn/phút/VU | 10 | 10 | 10/10 (100%) | 423,54ms | 653,04ms |
+| Tốc độ test 1 đơn/s/VU | 5 | 126 | 126/126 (100%) | 408,10ms | 654,10ms |
+| Tốc độ test 1 đơn/s/VU | 10 | 261 | 261/261 (100%) | 383,11ms | 657,11ms |
+
+**Kết luận:** đây là lỗi đo, không phải Realtime delivery bị trễ 20 giây. Các giá trị 20–24 giây trong `LOAD_TEST_REPORT_V2` cũ bị phóng đại do tính cả UPDATE sau thời điểm tạo order; E2E hai trình duyệt 0,5–0,7s phù hợp với p50/p95 đã hiệu chỉnh. Đã sửa runner để ghép theo `id` hoặc `client_key`, chỉ tính INSERT đầu tiên và dùng `commit_timestamp`; không cần sửa hệ thống Realtime. Cleanup phiên này: `branches=0`, `orders=0`, `profiles=0`, `auth_users=0`. Raw: `tmp/OPT_P4_REALTIME_CALIBRATION.json`.

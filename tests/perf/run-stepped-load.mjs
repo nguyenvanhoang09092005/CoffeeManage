@@ -30,6 +30,7 @@ import pg from 'pg';
 import { loadLiveEnvFiles } from '../../scripts/lib/live-env.mjs';
 import { loadStages,claimLoadWindow } from './load-config.mjs';
 import { runThunderingHerd } from './run-thundering-herd.mjs';
+import { correctedDeliveryLag, measureClockSkew } from './run-realtime-calibration.mjs';
 
 const { Client: PgClient } = pg;
 
@@ -445,7 +446,7 @@ async function cleanupTestFixtures({ admin, pgClient, fixtures }) {
   };
 }
 
-async function openRealtimeSubscribers({ supabaseUrl, anonKey, token, branchId, count, sentOrderTimes, rtStats }) {
+async function openRealtimeSubscribers({ supabaseUrl, anonKey, token, branchId, count, sentOrderTimes, rtStats, clockOffsetMs }) {
   const clients = [];
   const connectResults = { requested: count, connected: 0, failed: 0 };
 
@@ -484,14 +485,15 @@ async function openRealtimeSubscribers({ supabaseUrl, anonKey, token, branchId, 
                 rtStats.messagesReceived += 1;
                 const payloadBytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
                 rtStats.egressBytes += payloadBytes;
-                const orderId = payload?.new?.id;
-                if (orderId && sentOrderTimes.has(orderId)) {
-                  const sentAt = sentOrderTimes.get(orderId);
-                  const lag = performance.now() - sentAt;
-                  if (lag >= 0 && lag < 30_000) {
-                    rtStats.deliveryLatenciesMs.push(lag);
-                  }
-                }
+                const row = payload?.new ?? {};
+                const meta = sentOrderTimes.get(String(row.id ?? '')) ?? sentOrderTimes.get(String(row.client_key ?? ''));
+                if (!meta || meta.eventSeen || String(payload?.eventType ?? '') !== 'INSERT') return;
+                meta.eventSeen = true;
+                const commitDbMs = Date.parse(String(payload?.commit_timestamp ?? row.created_at ?? ''));
+                const lag = Number.isFinite(commitDbMs)
+                  ? correctedDeliveryLag(Date.now(), commitDbMs, clockOffsetMs)
+                  : performance.now() - meta.sentAtPerf;
+                if (lag >= 0 && lag < 30_000) rtStats.deliveryLatenciesMs.push(lag);
               },
             )
             .subscribe((status) => {
@@ -536,7 +538,7 @@ async function openRealtimeSubscribers({ supabaseUrl, anonKey, token, branchId, 
   };
 }
 
-async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fixtures, pgClient, apiServer }) {
+async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fixtures, pgClient, apiServer, clockOffsetMs }) {
   console.log(`\n========== STAGE: ${vus} VUs (${durationMs / 1000}s) ==========`);
   const stageStartWall = Date.now();
   const dbBefore = await queryDbSnapshot(pgClient);
@@ -551,6 +553,7 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
     count: vus,
     sentOrderTimes,
     rtStats,
+    clockOffsetMs,
   });
   console.log(`Realtime subscribers: ${rtPool.connectResults.connected}/${rtPool.connectResults.requested} connected (failed=${rtPool.connectResults.failed})`);
 
@@ -661,6 +664,8 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
         const itemId = fixtures.menuItemIds[(vuId + iter) % fixtures.menuItemIds.length];
         const clientKey = crypto.randomUUID();
         const tBeforeOrder = performance.now();
+        const orderMeta = { sentAtPerf: tBeforeOrder, eventSeen: false };
+        sentOrderTimes.set(clientKey, orderMeta);
         const res = await timedFetch('create_order', `${supabaseUrl}/rest/v1/rpc/submit_order`, {
           method: 'POST',
           headers: staffHeaders,
@@ -674,7 +679,7 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
           try {
             const parsed = JSON.parse(res.text);
             if (parsed?.id) {
-              sentOrderTimes.set(parsed.id, tBeforeOrder);
+              sentOrderTimes.set(parsed.id, orderMeta);
               if (openOrdersQueue.length < 200) {
                 openOrdersQueue.push({ id: parsed.id, status: parsed.status || 'sent' });
               }
@@ -826,6 +831,7 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
       kbPerSec: Number((((httpEgressBytes + rtStats.egressBytes) / 1024) / actualDurationSec).toFixed(2)),
     },
     realtime: {
+      clockOffsetMs,
       requestedConnections: rtPool.connectResults.requested,
       connectedConnections: rtPool.connectResults.connected,
       failedConnections: rtPool.connectResults.failed,
@@ -911,6 +917,8 @@ async function main() {
 
     results.herd = await runThunderingHerd({supabaseUrl:resolved.supabaseUrl,anonKey:resolved.anonKey,fixtures,admin,count:20});
     if(!results.herd.passed)throw Error('Herd invariants failed');
+    const clockSkew = await measureClockSkew(pgClient);
+    results.clockSkew = clockSkew;
     for (let idx = 0; idx < STAGES.length; idx += 1) {
       const vus = STAGES[idx];
       const stageRes = await runStage({
@@ -922,6 +930,7 @@ async function main() {
         fixtures,
         pgClient,
         apiServer,
+        clockOffsetMs: clockSkew.offsetMs,
       });
       results.stages.push(stageRes);
 
