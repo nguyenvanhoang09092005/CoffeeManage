@@ -140,7 +140,7 @@ CI PASS: 180 web, 98 API, 70 scripts, 556 SQL assertions + concurrency, RLS49. B
 
 Runner cũ `tests/perf/run-stepped-load.mjs` đặt mốc gửi trước HTTP `submit_order` nhưng ghi **mọi** callback `orders` (INSERT và các UPDATE tiếp theo) vào cùng mẫu từ lúc tạo đơn. Vì vậy một UPDATE đến sau đó bị tính như độ trễ INSERT. Runner cũng không lưu `commit_timestamp` của Realtime và không đo clock skew DB/local.
 
-Đã chạy đúng **một** phiên Realtime-only `mxvrqq6e_4610` (`2026-12-20T11:34:35Z–11:38:59Z`), gồm 5/10 VU ở nhịp gần 1 đơn/phút/VU và 5/10 VU ở nhịp test 1 đơn/giây/VU. Mỗi pha có 9 mẫu `SELECT clock_timestamp()` trước/sau; DB chậm hơn đồng hồ máy khoảng **2.755ms**, ổn định trong các pha (p95 RTT truy vấn clock 0,23–0,32s). Độ trễ hiệu chỉnh = giờ nhận máy − `commit_timestamp` DB + offset DB-local; chỉ lấy **event INSERT đầu tiên của mỗi order**.
+Đã chạy đúng **một** phiên Realtime-only `mxvrqq6e_4610` (`2026-12-20T11:34:35Z–11:38:59Z`), gồm 5/10 VU ở nhịp gần 1 đơn/phút/VU và 5/10 VU ở nhịp test 1 đơn/giây/VU. Mỗi pha có 9 mẫu `SELECT clock_timestamp()` trước/sau; DB chậm hơn đồng hồ máy khoảng **2,755 giây**, ổn định trong các pha (p95 RTT truy vấn clock 0,23–0,32s). Độ trễ hiệu chỉnh = giờ nhận máy − `commit_timestamp` DB + offset DB-local; chỉ lấy **event INSERT đầu tiên của mỗi order**.
 
 | Nhịp | VU | Đơn | Event đo / coverage | p50 đã hiệu chỉnh | p95 đã hiệu chỉnh |
 |---|---:|---:|---:|---:|---:|
@@ -169,3 +169,7 @@ Runner cũ `tests/perf/run-stepped-load.mjs` đặt mốc gửi trước HTTP `s
 Thêm `mergeOrdersByUpdatedAt` và `mergeOrderEvent`: merge theo `id`, chỉ nhận dòng có `updatedAt` mới hơn hoặc bằng cache hiện tại. KDS và danh sách order cashier dùng cùng utility cho kết quả refetch; callback Realtime và mutation advance cũng qua utility trước khi sort/render. Một response cũ không thể đưa trạng thái đơn từ `ready` về `preparing`.
 
 Test web `order-merge.test.ts` gửi hai response đảo thứ tự và xác nhận UI giữ `ready`; bộ KDS E2E tiếp tục PASS 5/5.
+
+## Sau OPT-P4 Bước 4 — rà dispatcher/guard
+
+`docs/OPT_P4_WRITE_GUARD_AUDIT.md` liệt kê toàn bộ RPC và CRUD ghi. `run_data_retention_job` đã được thêm vào dispatcher qua migration `0022`; SQL test xác nhận replay cùng key một run và payload đổi bị từ chối. Mọi client feature vẫn được bọc `guardWriteClient`; CRUD trực tiếp được ghi rõ là client coalescing + RLS/API guard, không tự retry.

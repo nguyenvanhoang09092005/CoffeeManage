@@ -84,3 +84,7 @@ Các số RT delivery 20–24 giây ở phần trên **không phải** latency I
 ## OPT-P4 B3 — chống ghi đè order/KDS bằng response cũ
 
 KDS và cashier orders nay merge theo `id` và `updatedAt`. Refetch, event Realtime và kết quả mutation đều bỏ qua dòng có timestamp cũ hơn cache; các dòng mới vẫn được hợp nhất thay vì thay cả mảng. Test `order-merge.test.ts` xác nhận hai response về ngược thứ tự vẫn giữ trạng thái mới nhất; KDS E2E 5/5 tiếp tục xanh.
+
+## OPT-P4 B4 — write guard audit
+
+Toàn bộ feature client được bọc `guardWriteClient`; các RPC giao dịch và `run_data_retention_job` đi qua `execute_guarded_action`, còn CRUD PostgREST/API được coalesce và giữ RLS/state guard. Ma trận đầy đủ, danh sách rủi ro và bằng chứng 5 click → 1 request nằm ở `docs/OPT_P4_WRITE_GUARD_AUDIT.md`.

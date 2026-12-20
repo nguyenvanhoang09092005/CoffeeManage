@@ -46,7 +46,7 @@ export const getWriteScope = () => writeScope;
 export const useGuardedAction = () => ({ run: guardedActions.run.bind(guardedActions), pending: useSyncExternalStore(guardedActions.subscribe,guardedActions.snapshot) });
 
 const coalesced = new Map<string,Promise<unknown>>();
-const rpcMethods = new Set(['submitOrder','advanceOrder','payAndCompleteOrder','openCashShift','closeCashShift','approveCashShift','saveInvoiceResult','createPurchaseOrder','receiveGoods','recordWaste','transferStock','createStocktake','approveStocktake','resolveStockShortage','registerDevice','reviewDeviceChange','punch','requestCorrection','reviewCorrection','resolveAlert','saveShift','cancelShift','deleteDraftShift','publishWeek','copyPreviousWeek','requestLeave','cancelLeaveRequest','reviewLeaveRequest','requestShiftSwap','cancelShiftSwap','reviewShiftSwap']);
+const rpcMethods = new Set(['submitOrder','advanceOrder','payAndCompleteOrder','openCashShift','closeCashShift','approveCashShift','saveInvoiceResult','createPurchaseOrder','receiveGoods','recordWaste','transferStock','createStocktake','approveStocktake','resolveStockShortage','registerDevice','reviewDeviceChange','punch','requestCorrection','reviewCorrection','resolveAlert','saveShift','cancelShift','deleteDraftShift','publishWeek','copyPreviousWeek','requestLeave','cancelLeaveRequest','reviewLeaveRequest','requestShiftSwap','cancelShiftSwap','reviewShiftSwap','runRetentionJob']);
 export function guardWriteClient<T extends object>(client:T,namespace:string):T {
   return new Proxy(client,{get(target,property){
     const method=Reflect.get(target,property); if(typeof method!=='function'||/^(get|list|subscribe|download)/.test(String(property)))return method;
