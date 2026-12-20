@@ -35,6 +35,7 @@ function createPgRunner() {
         return spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-t', '-A'], {
           input: sql,
           encoding: 'utf8',
+          maxBuffer: 64 * 1024 * 1024,
         });
       },
       dumpSql(dbName) {
@@ -72,8 +73,13 @@ function createPgRunner() {
 
 function assertOk(res, step) {
   if (res.error || res.status !== 0) {
+    const detail = (res.error?.message || res.stderr || res.stdout || 'unknown error').trim();
     console.error(`[test:backup-restore] FAILED at ${step}:`);
-    console.error(res.error?.message || res.stderr || res.stdout);
+    console.error(detail);
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      const firstLine = detail.split(/\r?\n/).slice(0, 6).join(' | ');
+      console.error(`::error::[test:backup-restore] FAILED at ${step}: ${firstLine}`);
+    }
     process.exit(1);
   }
 }
