@@ -157,7 +157,7 @@ export default defineConfig(({ mode }) => {
               norm.includes('/src/components/reports/TopItemsRankingChart') ||
               norm.includes('/src/components/reports/ActionRequiredList')
             ) {
-              return 'feature-reports-widgets';
+              return 'feature-reports';
             }
             if (
               norm.includes('/src/pages/LoginPage') ||
