@@ -44,6 +44,8 @@ select case when not has_function_privilege('authenticated', 'app.consume_stock_
   then 'PASS' else 'FAIL' end || ' 0014: consume_stock_fefo revoked from authenticated';
 
 -- Seed inventory & recipes as Manager CN1
+-- Transaction fixture uses an explicitly authorized workstation test account.
+update public.profiles set permission_template='custom',custom_permissions='{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb where role='staff';
 set role authenticated;
 set request.jwt.claim.sub = '10000000-0000-4000-8000-0000000000b1';
 

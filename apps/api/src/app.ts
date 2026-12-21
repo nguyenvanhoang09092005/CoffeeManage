@@ -1,3 +1,6 @@
+import { registerRoleOperationRoutes } from './routes/role-operations.js';
+declare module 'fastify' { interface FastifyContextConfig { roles?: import('./services/admin-users.js').AppRole[] } }
+import { endpointRoles, enforceEndpointScope } from './services/endpoint-policy.js';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -344,14 +347,45 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
   }
 
   if (authVerifier) {
-    cachedAuth=cacheAuthVerifier(authVerifier);
+    cachedAuth=cacheAuthVerifier(authVerifier, 0);
     authVerifier=cachedAuth;
     app.addHook('onResponse', async (request,reply)=>{
       const token=/^Bearer\s+(.+)$/i.exec(request.headers.authorization??'')?.[1];
       if(token && [401,403].includes(reply.statusCode))cachedAuth?.invalidateToken(token);
+      if(token && reply.statusCode===403 && authVerifier?.recordAccessDenied) {
+        const actor=await authVerifier.verifyBearerToken(token);
+        if(actor)await authVerifier.recordAccessDenied(actor,request.routeOptions.url ?? 'unknown');
+      }
       if(request.method!=='GET' && request.url.startsWith('/admin/users') && reply.statusCode<300)cachedAuth?.clear();
     });
   }
+  if (authVerifier) {
+    const verify = authVerifier;
+    app.addHook('preHandler', async (request, reply) => {
+      const path = request.url.split('?')[0] ?? '';
+      if (request.method === 'OPTIONS' || path === '/health' || path === '/healthz') return;
+      // Unknown/unregistered routes stay 404; all registered application routes deny by default.
+      if (!request.routeOptions.url) return;
+      const token = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? '')?.[1];
+      const actor = token ? await verify.verifyBearerToken(token) : null;
+      if (!actor) { request.log.warn({code:'UNAUTHORIZED'},'admin_auth_denied'); return reply.status(401).send({error:{code:'UNAUTHORIZED',message:'Authentication required'}}); }
+      if (!actor.isActive) return reply.status(403).send({error:{code:'ACCOUNT_INACTIVE',message:'Account inactive'}});
+      const roles = request.routeOptions.config.roles ?? endpointRoles(request.method,path);
+      if (!enforceEndpointScope(actor,request.query) || !enforceEndpointScope(actor,request.body)) return reply.status(403).send({error:{code:path.startsWith('/reports/')?'BRANCH_FORBIDDEN':'FORBIDDEN',message:'Cross-branch access denied'}});
+      if (!roles.includes(actor.role)) {
+        request.log.warn({code:'FORBIDDEN'},'admin_auth_denied');
+        return reply.status(403).send({error:{code:'FORBIDDEN',message:'Access denied'}});
+      }
+    });
+    for (const area of ['staff','manager','admin'] as const) {
+      app.get(`/${area}/context`, async request => {
+        const token = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? '')![1]!;
+        const actor = (await verify.verifyBearerToken(token))!;
+        return { role:actor.role, branch_id:actor.branchId };
+      });
+    }
+  }
+  if (authVerifier && config.supabaseUrl && config.supabaseAnonKey) registerRoleOperationRoutes(app,{auth:authVerifier,url:config.supabaseUrl,anon:config.supabaseAnonKey});
   if (authVerifier && reportService) {
     const verifiedAuth = authVerifier;
     const verifiedReport = reportService;

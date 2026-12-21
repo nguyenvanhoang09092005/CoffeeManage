@@ -1,4 +1,4 @@
--- @expect-pass: 21
+-- @expect-pass: 22
 -- SQL tests for 0024_table_floorplan.sql:
 -- 1. RLS enabled & branch isolation on floor_zones, cafe_tables, floor_decor_items
 -- 2. Staff read-only enforcement (cannot CRUD zones/tables/decor or call manager RPCs)
@@ -311,3 +311,8 @@ select case when count(*) = 0 then 'PASS' else 'FAIL' end
 from pg_class c
 join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity;
+
+set role authenticated;
+set request.jwt.claim.sub='00000000-0000-0000-0000-0000000003c1';
+select case when public.execute_guarded_action('submit_order',jsonb_build_object('p_client_key','77777777-7777-7777-7777-777777773399','p_table_label','Mang đi','p_table_id',null,'p_items',jsonb_build_array(jsonb_build_object('menu_item_id','33333333-3333-3333-3333-333333333301','qty',1))),'88888888-8888-8888-8888-888888883399')->>'id' is not null then 'PASS guarded dispatcher resolves four argument floorplan order RPC' else 'FAIL guarded floorplan overload' end;
+reset role;

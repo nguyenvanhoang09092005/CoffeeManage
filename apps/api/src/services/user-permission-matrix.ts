@@ -63,6 +63,7 @@ export const MANAGER_UPDATE_ALLOWED_FIELDS = new Set<string>([
   'job_title',
   'hired_at',
   'notes',
+  'permission_template',
 ]);
 
 export const ADMIN_MAX_BULK_IMPORT_ROWS = 2000;
@@ -142,6 +143,9 @@ export function assertUpdateUserPayloadInScope(
     return;
   }
 
+  if (rawBody.permission_template !== undefined && !['standard','cashier','barista','shift_lead'].includes(String(rawBody.permission_template))) {
+    throw new AdminUserDomainError(403,'FIELD_OUT_OF_SCOPE','Quản lý chỉ được phân công vị trí phục vụ, pha chế, thu ngân hoặc trưởng ca');
+  }
   // Manager can only edit staff in own branch
   if (target.role !== 'staff') {
     throw new AdminUserDomainError(

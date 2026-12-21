@@ -7,6 +7,16 @@ do $$ begin
     create publication supabase_realtime;
   end if;
 end $$;
+-- Minimal authorization model for private Realtime topic policies (not a websocket server).
+create schema if not exists realtime;
+create table if not exists realtime.messages(id bigint generated always as identity, topic text);
+alter table realtime.messages enable row level security;
+create or replace function realtime.topic() returns text language sql stable as $$
+ select nullif(current_setting('realtime.topic',true),'')
+$$;
+grant usage on schema realtime to public;
+grant select,insert on realtime.messages to public;
+grant execute on function realtime.topic() to public;
 create schema if not exists auth;
 create table if not exists auth.users(id uuid primary key);
 create or replace function auth.uid() returns uuid language sql stable as $$

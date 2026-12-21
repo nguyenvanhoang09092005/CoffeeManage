@@ -124,6 +124,7 @@ end $$;
 reset role;
 
 -- ===== 3. Đóng ca két CN1 tự động refresh báo cáo và ghi report_refresh_log =====
+update public.profiles set permission_template='custom',custom_permissions='{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb where role='staff';
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 

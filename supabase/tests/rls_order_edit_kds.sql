@@ -27,7 +27,10 @@ insert into public.menu_items(id, branch_id, name, category, price_vnd, is_activ
  ('33333333-3333-3333-3333-333333333202', '11111111-1111-1111-1111-111111111201', 'Trà đào', 'Trà', 35000, true),
  ('33333333-3333-3333-3333-333333333203', '11111111-1111-1111-1111-111111111201', 'Bạc xỉu', 'Cà phê', 32000, true);
 
+-- Transaction fixture uses an explicitly authorized workstation test account.
+update public.profiles set permission_template='custom',custom_permissions='{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb where role='staff';
 set role authenticated;
+set request.jwt.claim.aal='aal2';
 
 -- 1. Default KDS enabled = true
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000002c1';

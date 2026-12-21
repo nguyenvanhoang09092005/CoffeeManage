@@ -16,6 +16,7 @@ insert into public.profiles(id, branch_id, role, full_name, is_active) values
 insert into public.menu_items(id, branch_id, name, category, price_vnd, is_active) values
  ('33333333-3333-3333-3333-333333333301', '11111111-1111-1111-1111-111111111111', 'Espresso Double', 'Cà phê', 30000, true);
 
+update public.profiles set permission_template='custom',custom_permissions='{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb where role='staff';
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
 

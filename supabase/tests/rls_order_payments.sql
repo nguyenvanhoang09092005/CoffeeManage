@@ -28,6 +28,8 @@ insert into public.profiles(id, branch_id, role, full_name, is_active) values
 
 -- ===== 1. menu_categories RLS & category_id cùng chi nhánh =====
 -- Manager CN1 tạo nhóm món CN1, không tạo được cho CN2
+-- Transaction fixture uses an explicitly authorized workstation test account.
+update public.profiles set permission_template='custom',custom_permissions='{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb where role='staff';
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
 

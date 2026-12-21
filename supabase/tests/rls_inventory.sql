@@ -48,6 +48,8 @@ where n.nspname = 'public'
   );
 
 -- ===== 1. Danh mục kho: inventory_items, unit_conversions, suppliers, recipes, recipe_lines =====
+-- Transaction fixture uses an explicitly authorized workstation test account.
+update public.profiles set permission_template='custom',custom_permissions='{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb where role='staff';
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
 

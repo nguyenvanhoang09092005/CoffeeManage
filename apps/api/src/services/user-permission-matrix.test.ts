@@ -128,3 +128,10 @@ describe('User Permission Matrix (G1)', () => {
     ).toThrow(/chi nhánh/i);
   });
 });
+
+it('manager assigns only fixed staff positions inside own branch',()=>{
+ const actor={id:'manager',role:'manager' as const,branchId:'branch',isActive:true,aal:'aal2',passwordAuthAt:null};
+ expect(()=>assertUpdateUserPayloadInScope(actor,{permission_template:'cashier'},{id:'staff',role:'staff',branch_id:'branch'})).not.toThrow();
+ expect(()=>assertUpdateUserPayloadInScope(actor,{permission_template:'custom'},{id:'staff',role:'staff',branch_id:'branch'})).toThrow();
+ expect(()=>assertUpdateUserPayloadInScope(actor,{permission_template:'barista'},{id:'staff',role:'staff',branch_id:'foreign'})).toThrow();
+});

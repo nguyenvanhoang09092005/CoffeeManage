@@ -33,6 +33,7 @@ export interface AuthActor {
 
 export interface AuthVerifier {
   verifyBearerToken(token: string): Promise<AuthActor | null>;
+  recordAccessDenied?(actor: AuthActor, route: string): Promise<void>;
   verifyPassword?(email: string, password: string): Promise<boolean>;
 }
 
@@ -524,6 +525,9 @@ export function createAdminServicesFromClient(
   }
 
   const authVerifier: AuthVerifier = {
+    async recordAccessDenied(actor, route) {
+      await writeAudit({actor:actor.id,actor_role:actor.role,source:'service',action:'ENDPOINT_ACCESS_DENIED',entity:'endpoint',entity_id:route,old_data:null,new_data:{branch_id:actor.branchId}});
+    },
     async verifyBearerToken(token: string): Promise<AuthActor | null> {
       // Speculative profile read is only a latency hint. Authority remains getUser + ID equality.
       let hintedId: string | null = null;
@@ -849,6 +853,16 @@ export function createSupabaseAdminClients(
 
   const authVerifier: AuthVerifier = {
     ...base.authVerifier,
+    async verifyBearerToken(token: string) {
+      const actor = await base.authVerifier.verifyBearerToken(token);
+      if (!actor?.isActive) return null;
+      const scoped = createClient(supabaseUrl, supabaseAnonKey || serviceRoleKey, {
+        auth:{autoRefreshToken:false,persistSession:false},
+        global:{headers:{Authorization:`Bearer ${token}`}},
+      });
+      const context = await scoped.rpc('get_my_role_context');
+      return context.error || !context.data ? null : {...actor,role:context.data.role as AppRole,branchId:context.data.branch_id};
+    },
     async verifyPassword(email: string, password: string): Promise<boolean> {
       const verifyClient = createClient(supabaseUrl, supabaseAnonKey || serviceRoleKey, {
         auth: {

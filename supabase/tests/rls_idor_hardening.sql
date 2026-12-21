@@ -73,6 +73,8 @@ insert into public.employment_contracts(id, user_id, branch_id, pay_type, base_r
   ('22222222-2222-0000-0000-000000000002', '10000000-0000-0000-0000-0000000000c2', 'aaaaaaaa-0000-0000-0000-000000000002', 'monthly', 6000000, date '2026-01-01', '10000000-0000-0000-0000-0000000000a1');
 
 -- ===== 1. Manager CN1 attempting cross-branch IDOR on CN2 RPCs =====
+-- Transaction fixture uses an explicitly authorized workstation test account.
+update public.profiles set permission_template='custom',custom_permissions='{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb where role='staff';
 set role authenticated;
 set request.jwt.claim.sub = '10000000-0000-0000-0000-0000000000b1';
 set request.jwt.claim.aal = 'aal2';

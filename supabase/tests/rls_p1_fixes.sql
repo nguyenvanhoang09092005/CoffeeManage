@@ -16,12 +16,12 @@ insert into public.branches(id, name) values
  ('11111111-1111-1111-1111-111111111111','CN1'),
  ('22222222-2222-2222-2222-222222222222','CN2');
 
-insert into public.profiles(id, branch_id, role, full_name, phone, is_active) values
- ('00000000-0000-0000-0000-0000000000a1', '11111111-1111-1111-1111-111111111111', 'admin',   'Admin CN1',   '0900000001', true),
- ('00000000-0000-0000-0000-0000000000b1', '11111111-1111-1111-1111-111111111111', 'manager', 'Manager CN1', '0900000002', true),
- ('00000000-0000-0000-0000-0000000000c1', '11111111-1111-1111-1111-111111111111', 'staff',   'Staff CN1',   '0900000003', true),
- ('00000000-0000-0000-0000-0000000000d1', '22222222-2222-2222-2222-222222222222', 'staff',   'Staff CN2',   '0900000004', true),
- ('00000000-0000-0000-0000-0000000000e1', '11111111-1111-1111-1111-111111111111', 'staff',   'Locked User', '0900000005', false);
+insert into public.profiles(id, branch_id, role, full_name, phone, is_active, permission_template, custom_permissions) values
+ ('00000000-0000-0000-0000-0000000000a1', '11111111-1111-1111-1111-111111111111', 'admin',   'Admin CN1',   '0900000001', true, 'custom', '{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb),
+ ('00000000-0000-0000-0000-0000000000b1', '11111111-1111-1111-1111-111111111111', 'manager', 'Manager CN1', '0900000002', true, 'custom', '{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb),
+ ('00000000-0000-0000-0000-0000000000c1', '11111111-1111-1111-1111-111111111111', 'staff',   'Staff CN1',   '0900000003', true, 'custom', '{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb),
+ ('00000000-0000-0000-0000-0000000000d1', '22222222-2222-2222-2222-222222222222', 'staff',   'Staff CN2',   '0900000004', true, 'custom', '{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb),
+ ('00000000-0000-0000-0000-0000000000e1', '11111111-1111-1111-1111-111111111111', 'staff',   'Locked User', '0900000005', false, 'custom', '{"pos.order":true,"pos.kds":true,"pos.cashier":true,"inventory.read":true}'::jsonb);
 
 insert into public.menu_items(id, branch_id, name, price_vnd) values
  ('33333333-3333-3333-3333-333333333333','11111111-1111-1111-1111-111111111111','Cà phê đen', 25000);
@@ -33,6 +33,7 @@ insert into public.data_requests(id, user_id, kind, reason) values
  ('55555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-0000000000c1', 'access', 'Yêu cầu bản sao dữ liệu');
 
 -- ===== Mục 1: audit_read, consents_read, data_requests_read yêu cầu admin + aal2 =====
+-- This suite never operates a workstation; keep its historical profile audit fixtures unchanged.
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
 set request.jwt.claim.aal = 'aal1';
