@@ -1,7 +1,7 @@
 # Graph Report - CoffeeManage  (2026-12-21)
 
 ## Corpus Check
-- 325 files · ~372,227 words
+- 325 files · ~372,311 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 6, .example 3, .toml 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a6ba2c37`
+- Built from commit: `86dfb6ca`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -190,20 +190,20 @@
 6. `CardHeader()` - 66 edges
 7. `AuthActor` - 63 edges
 8. `CardTitle()` - 62 edges
-9. `OrderPage()` - 51 edges
-10. `Badge()` - 51 edges
+9. `Badge()` - 51 edges
+10. `OrderPage()` - 51 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `main()` --calls--> `loadLiveEnvFiles()`  [EXTRACTED]
-  tests/perf/run-stepped-load.mjs → scripts/lib/live-env.mjs
-- `main()` --calls--> `loadLiveEnvFiles()`  [EXTRACTED]
-  tests/perf/run-realtime-calibration.mjs → scripts/lib/live-env.mjs
 - `main()` --calls--> `cleanupE2eData()`  [EXTRACTED]
   tests/e2e-live/run-live-e2e.mjs → scripts/cleanup-e2e.mjs
 - `main()` --calls--> `cleanupE2eData()`  [EXTRACTED]
   tests/e2e-live/run-realtime-e2e.mjs → scripts/cleanup-e2e.mjs
 - `main()` --calls--> `loadLiveEnvFiles()`  [EXTRACTED]
   tests/e2e-live/run-live-e2e.mjs → scripts/lib/live-env.mjs
+- `main()` --calls--> `loadLiveEnvFiles()`  [EXTRACTED]
+  tests/e2e-live/run-realtime-e2e.mjs → scripts/lib/live-env.mjs
+- `main()` --calls--> `loadLiveEnvFiles()`  [EXTRACTED]
+  tests/perf/run-realtime-calibration.mjs → scripts/lib/live-env.mjs
 
 ## Import Cycles
 - None detected.
@@ -777,15 +777,15 @@ Nodes (9): createFakePayrollService(), makeActors(), setup(), TEST_ENV, PayslipD
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `vitest` connect `ref_node_path` to `floorplan/types.ts`, `services/admin-users.ts`, `auth/types.ts`, `app-settings.ts`, `AuthContextValue`, `scripts`, `payroll-calculator.ts`, `auth-context.tsx`, `route-prefetch.ts`, `computeDashboardMetrics`, `AdminUsersPage.tsx`, `MenuManagePage.tsx`, `user-permission-matrix.ts`, `cacheAuthVerifier`, `vite.config.ts`, `createSupabaseReportService`, `security-headers.ts`, `Card`, `vietqr.ts`, `routes/payroll.test.ts`, `schedule-rules.ts`, `test-setup.ts`, `App.tsx`, `services/payroll.test.ts`, `attendance/types.ts`, `order-kds-e2e.test.tsx`, `create-first-admin.mjs`, `run-realtime-calibration.mjs`, `scheduling/types.ts`, `reports-dashboard-edge-cases.test.tsx`, `routes/admin-branches.ts`, `services/reports.ts`, `check-bundle.mjs`, `InventoryPage.test.tsx`, `supabase-operations-client.ts`, `run-db-tests.mjs`, `makeAuthClient`, `media.ts`, `services/floorplan.ts`, `supabase-inventory-client.ts`, `privacy/types.ts`, `RealtimeManager`, `main.tsx`, `KpiCardsGrid.tsx`, `attendance-calc.ts`, `auth-context.tsx`, `payroll/types.ts`, `PageContainer`?**
-  _High betweenness centrality (0.183) - this node is a cross-community bridge._
+  _High betweenness centrality (0.211) - this node is a cross-community bridge._
 - **Should `routes/admin-users.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.10756302521008404 - nodes in this community are weakly interconnected._
 - **Why does `react` connect `Card` to `floorplan/types.ts`, `FloorplanManagePage.tsx`, `AdminUsersPage.tsx`, `MenuManagePage.tsx`, `App.tsx`, `OrderPage.tsx`, `AttendanceClient`, `web/package.json`, `ManagerSchedulePage`, `SchedulingClient`, `ReportsDashboardPage.tsx`, `StaffAttendancePage.tsx`, `reports-dashboard-edge-cases.test.tsx`, `InventoryClient`, `InventoryPage.tsx`, `operations-context.tsx`, `privacy/types.ts`, `dependencies`, `main.tsx`, `KpiCardsGrid.tsx`, `auth-context.tsx`, `payroll/types.ts`, `PageContainer`, `api-admin-users-client.ts`?**
-  _High betweenness centrality (0.049) - this node is a cross-community bridge._
+  _High betweenness centrality (0.046) - this node is a cross-community bridge._
 - **Should `steps` be split into smaller, more focused modules?**
   _Cohesion score 0.048484848484848485 - nodes in this community are weakly interconnected._
-- **Why does `AuthActor` connect `registerPayrollRoutes` to `routes/payroll.test.ts`, `routes/admin-branches.ts`, `admin-settings.ts`, `services/admin-users.ts`, `services/reports.ts`, `app-settings.ts`, `services/payroll.test.ts`, `user-permission-matrix.ts`, `routes/admin-users.ts`, `createSupabaseReportService`, `media.ts`, `services/floorplan.ts`, `cacheAuthVerifier`, `services/payroll.ts`, `routes/floorplan.ts`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Why does `AdminUsersClient` connect `AdminUsersClient` to `App.tsx`, `reports/types.ts`, `InventoryPage.test.tsx`, `AdminUsersPage.tsx`, `api-admin-users-client.ts`, `Card`?**
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **Should `floorplan/types.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.0579476861167002 - nodes in this community are weakly interconnected._
 - **Should `services/admin-users.ts` be split into smaller, more focused modules?**
