@@ -22,6 +22,7 @@ import { mergeOrderEvent, mergeOrdersByUpdatedAt } from '../features/operations/
 import type { BranchBroadcastEvent, OrderRecord, OrderStatus } from '../features/operations/types';
 import { useBranchKdsSetting } from '../features/operations/use-branch-kds';
 import { useRealtimeDomain, useRealtimeManager } from '../realtime/RealtimeProvider';
+import { broadcastTableStatus } from '../features/floorplan/use-floorplan';
 
 const KDS_STATUSES: OrderStatus[] = ['sent', 'preparing', 'ready'];
 
@@ -195,6 +196,7 @@ export default function KdsPage() {
       queryClient.setQueryData<OrderRecord[]>(queryKey, (current = []) =>
         sortKdsOrders(mergeOrderEvent(current, updated).filter((order) => KDS_STATUSES.includes(order.status))),
       );
+      broadcastTableStatus(client, branchId, updated);
     },
     onError: (err: Error) => {
       setErrorMsg(err.message);

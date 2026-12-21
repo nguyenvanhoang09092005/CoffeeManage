@@ -1,9 +1,9 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
 
 ## Trạng thái
-- Phase hiện tại: **ORDER-REDESIGN hoàn tất trên nhánh `feat/order-redesign` — thiết kế lại `/staff/order` (thẻ ảnh 4:3 lớn, placeholder theo nhóm, tìm kiếm không dấu `/`+`Enter`, giỏ hàng sticky + drawer mobile, báo hết món realtime), sửa đơn chưa thanh toán (`0023`, optimistic locking, idempotency, delta KDS, audit), bật/tắt KDS theo chi nhánh (`branches.kds_enabled` + `/ops/kds-setting` cache/ETag)**
-- **Task kế tiếp (đúng 1 việc):** Review/merge `feat/order-redesign` vào `main` (lượt sau: sơ đồ bàn & ca thu ngân)
-- Cập nhật lần cuối: 2026-12-20 · Dở dang: VPS/domain thật, Cloudflare WAF/UFW, `securityheaders.com ≥ A`, Trivy/GHCR, k6 staging/prod, UAT; tạm hoãn sau chuỗi tối ưu
+- Phase hiện tại: **FLOORPLAN đang triển khai trên `feat/table-floorplan` — migration `0024`, API Fastify có RBAC/cache/ETag, editor quản lý bố cục, chọn bàn theo sơ đồ/danh sách ở Order và Thu ngân, delta trạng thái theo chi nhánh**
+- **Task kế tiếp (đúng 1 việc):** Chạy migration/RLS `0024` và smoke/load test trên PostgreSQL khả dụng, chụp UI ở 1920/1366/768/390px, rồi hoàn tất commit/push
+- Cập nhật lần cuối: 2026-12-21 · Dở dang trong scope: CI dừng ở `test:db` vì Docker Desktop daemon không có; chưa đo tải realtime nhiều thiết bị hoặc chụp UI live
 
 ## Checklist phase
 - [x] P0 Khởi tạo, CI, env mẫu, gitleaks
@@ -28,6 +28,7 @@
 - [x] OPT-P4: B1 calibration + B2 auto-refresh + B3 stale-merge + B4 write guard audit/0022 retention dispatcher
 - [x] OPT-P5: Chuyển trang tức thì + navigation performance (prefetch khi hover/focus/touch; 188/188 web tests, initial 187.3KB gzip, route nặng nhất 237.6KB)
 - [x] HOTFIX-ADMIN-USERS + OPTIMIZE-PROJECT: CORS preflight PATCH/DELETE; dọn `ci.log`/`.lighthouseci`, `.dockerignore`/`.gitattributes`, debounce search + memo `AdminUsersPage`/`InventoryPage`, graceful shutdown API, `.github/` templates & `README.md` (189 web/110 API/74 scripts PASS)
+- [ ] FLOORPLAN: `0024` thêm khu vực/bàn/trang trí, backfill đơn cũ, RLS + RPC lưu nguyên tử; `/manager/floorplan`, Order/Thu ngân dùng cùng canvas và lựa chọn dạng danh sách; load runner đo delta bàn/layout và dọn fixture; còn chờ chạy SQL/RLS + load trên PostgreSQL khả dụng
 
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).

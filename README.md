@@ -8,11 +8,12 @@ Hệ thống quản trị nội bộ cho quán cà phê (**React + Vite + TypeSc
 ## Tính năng chính
 
 - **Vận hành POS / KDS / Thu ngân (Realtime):** Order từ điện thoại, đồng bộ màn hình pha chế (KDS) theo thời gian thực qua Supabase Realtime, hàng đợi offline tự đồng bộ khi có mạng, thanh toán tiền mặt / VietQR, quản lý ca két, in hóa đơn 58/80mm, adapter hóa đơn điện tử.
+- **Sơ đồ bàn theo chi nhánh:** Admin/Quản lý tạo khu vực và bàn, thêm nhanh theo dải tên, xếp hình dạng/vị trí trên canvas, khóa bàn và lưu bố cục theo phiên bản; Order và Thu ngân dùng cùng sơ đồ hoặc danh sách, trạng thái bàn nhận delta realtime.
 - **Chấm công & Xếp lịch:** Chấm công theo vị trí GPS & thiết bị đăng ký, xếp lịch tuần chống trùng ca (`btree_gist`), xin nghỉ phép & đổi ca 2 chiều.
 - **Quản lý kho (FEFO & BQGQ):** Nhập/xuất theo hạn sử dụng (FEFO), giá vốn bình quân gia quyền, phiếu mua hàng (PO), kiểm kê chênh lệch và cảnh báo thiếu kho (`stock_shortages`).
 - **Tính lương tất định & Phiếu lương PDF:** Tính lương từ dữ liệu chấm công và bảng tham số pháp lý `legal_params`, quy trình duyệt `draft → reviewed → approved (admin + AAL2) → locked`, xuất phiếu lương PDF.
 - **Báo cáo & Dashboard quản trị:** 9 Materialized Views, cache API 15s + request coalescing, xuất CSV/XLSX có ghi nhận audit.
-- **Bảo mật & Tuân thủ:** RLS 49 bảng, mã hóa CCCD AES-256-GCM, nhật ký audit bất biến, quản lý đồng ý dữ liệu cá nhân, PWA cài đặt trên thiết bị di động.
+- **Bảo mật & Tuân thủ:** RLS 52 bảng, mã hóa CCCD AES-256-GCM, nhật ký audit bất biến, quản lý đồng ý dữ liệu cá nhân, PWA cài đặt trên thiết bị di động.
 
 ## Công nghệ sử dụng
 
@@ -35,7 +36,7 @@ CoffeeManage/
 │   │       ├── auth/         # AuthContext, MFA, phân quyền
 │   │       ├── components/   # UI primitives & component dùng chung
 │   │       ├── config/       # Env & security headers (CSP)
-│   │       ├── features/     # Nghiệp vụ: operations, attendance, scheduling, inventory, payroll, reports, privacy, admin-users
+│   │       ├── features/     # Nghiệp vụ: operations, floorplan, attendance, scheduling, inventory, payroll, reports, privacy, admin-users
 │   │       ├── hooks/        # Custom hooks (debounce, ...)
 │   │       ├── layouts/      # AppShell & AuthenticatedShell
 │   │       ├── lib/          # Guarded actions & tiện ích
@@ -48,7 +49,7 @@ CoffeeManage/
 │           ├── routes/       # admin-users, admin-branches, admin-settings, media, payroll, reports
 │           └── services/     # Auth cache, CCCD crypto, Cloudinary, email, payroll, reports
 ├── supabase/
-│   ├── migrations/           # Migration SQL theo thứ tự (0001..0022)
+│   ├── migrations/           # Migration SQL theo thứ tự (0001..0024)
 │   ├── tests/                # Test SQL cho RLS & logic DB
 │   └── config.toml           # Cấu hình Supabase local
 ├── scripts/                  # CI runner, secret scan, bundle budget, DB/RLS/backup tests, seed
@@ -138,7 +139,7 @@ set -a; source .env; set +a
 | `npm run typecheck` | Kiểm tra TypeScript cho `apps/web` và `apps/api` |
 | `npm run test` | Chạy toàn bộ unit/integration tests (`web`, `api`, `scripts`) |
 | `npm run build` | Build production cho `apps/web` (Vite + PWA) và `apps/api` (`tsc`) |
-| `npm run check:bundle` | Kiểm tra ngân sách bundle gzip (initial ≤ 200 KB, route ≤ 250 KB, total ≤ 330 KB) |
+| `npm run check:bundle` | Kiểm tra ngân sách bundle gzip (initial ≤ 200 KB, route ≤ 260 KB, total ≤ 345 KB) |
 | `npm run check:secrets` | Quét lộ secret bằng Gitleaks & kiểm tra biến môi trường phía web |
 | `npm run test:db` | Chạy migrations & toàn bộ test SQL/RLS trên PostgreSQL |
 | `npm run check:rls` | Kiểm toán bật RLS trên 100% bảng public |

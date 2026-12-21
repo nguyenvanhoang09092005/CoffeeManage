@@ -1,3 +1,5 @@
+import type { FloorplanClient } from '../floorplan/types';
+
 export type OrderStatus =
   | 'open'
   | 'sent'
@@ -51,6 +53,7 @@ export interface OrderRecord {
   clientKey: string | null;
   branchId: string;
   tableLabel: string | null;
+  tableId?: string | null;
   status: OrderStatus;
   version?: number;
   createdBy: string;
@@ -120,6 +123,7 @@ export interface SubmitOrderInput {
   clientKey: string;
   branchId: string;
   tableLabel: string;
+  tableId?: string | null;
   items: SubmitOrderItemInput[];
 }
 
@@ -239,9 +243,22 @@ export interface SetBranchKdsResult {
 export type BranchBroadcastEvent =
   | { type: 'kds_setting_changed'; branchId: string; kdsEnabled: boolean; transitionedOrderCount: number }
   | { type: 'menu_item_sold_out'; branchId: string; menuItemId: string; isActive: boolean }
-  | { type: 'order_edited'; branchId: string; orderId: string; delta: OrderEditDelta };
+  | { type: 'order_edited'; branchId: string; orderId: string; delta: OrderEditDelta }
+  | { type: 'floorplan_updated'; branchId: string; zoneId: string | null; version: number }
+  | {
+      type: 'table_status';
+      branchId: string;
+      tableKey: string;
+      tableId?: string | null;
+      orderId: string;
+      status: OrderStatus;
+      totalVnd: number;
+      createdAt: string;
+      updatedAt: string;
+    };
 
 export interface OperationsClient {
+  floorplan?: FloorplanClient;
   listMenuCategories(branchId: string): Promise<MenuCategory[]>;
   createMenuCategory(input: CreateMenuCategoryInput): Promise<MenuCategory>;
   updateMenuCategory(id: string, patch: UpdateMenuCategoryInput): Promise<MenuCategory>;

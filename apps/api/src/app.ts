@@ -8,6 +8,7 @@ import type { ApiEnv } from './config/env.js';
 import { registerAdminBranchRoutes } from './routes/admin-branches.js';
 import { registerAdminSettingsRoutes } from './routes/admin-settings.js';
 import { registerAdminUserRoutes } from './routes/admin-users.js';
+import { registerFloorplanRoutes } from './routes/floorplan.js';
 import { registerMediaRoutes } from './routes/media.js';
 import { registerPayrollRoutes } from './routes/payroll.js';
 import { registerReportRoutes } from './routes/reports.js';
@@ -29,6 +30,10 @@ import {
   createSupabaseAppSettingsService,
   type AppSettingsService,
 } from './services/app-settings.js';
+import {
+  createSupabaseFloorplanService,
+  type FloorplanService,
+} from './services/floorplan.js';
 import { createEmailProvider } from './services/email-provider.js';
 import {
   createSupabaseAdminClients,
@@ -83,6 +88,7 @@ export interface BuildAppOptions {
   adminUserService?: AdminUserService;
   adminBranchService?: AdminBranchService;
   appSettingsService?: AppSettingsService;
+  floorplanService?: FloorplanService;
   payrollService?: PayrollService;
   reportService?: ReportService;
   adminRateLimitMax?: number;
@@ -271,6 +277,7 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
   let adminUserService = options.adminUserService;
   let adminBranchService = options.adminBranchService;
   let appSettingsService = options.appSettingsService;
+  let floorplanService = options.floorplanService;
   let payrollService = options.payrollService;
   let reportService = options.reportService;
 
@@ -279,6 +286,7 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
       !adminUserService ||
       !adminBranchService ||
       !appSettingsService ||
+      !floorplanService ||
       !payrollService ||
       !reportService) &&
     config.supabaseUrl &&
@@ -320,6 +328,9 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
     adminBranchService =
       adminBranchService ??
       createSupabaseAdminBranchService(config.supabaseUrl, config.supabaseServiceRoleKey);
+    floorplanService =
+      floorplanService ??
+      createSupabaseFloorplanService(config.supabaseUrl, config.supabaseServiceRoleKey);
     payrollService =
       payrollService ??
       createSupabasePayrollService(config.supabaseUrl, config.supabaseServiceRoleKey);
@@ -398,6 +409,18 @@ export function buildApp(config: ApiEnv, options: BuildAppOptions = {}): Fastify
         authVerifier: verifiedAuth,
         appSettingsService: verifiedSettings,
         rateLimitMax: options.adminRateLimitMax ?? 30,
+      });
+    });
+  }
+
+  if (authVerifier && floorplanService) {
+    const verifiedAuth = authVerifier;
+    const verifiedFloorplan = floorplanService;
+    app.register(async (scopedApp) => {
+      registerFloorplanRoutes(scopedApp, {
+        authVerifier: verifiedAuth,
+        floorplanService: verifiedFloorplan,
+        rateLimitMax: options.adminRateLimitMax ?? 60,
       });
     });
   }

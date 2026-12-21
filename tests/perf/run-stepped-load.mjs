@@ -1,4 +1,4 @@
-/* global process, console, setTimeout, clearTimeout, fetch, Buffer, URL, AbortSignal */
+/* global process, console, setTimeout, clearTimeout, setInterval, clearInterval, fetch, Buffer, URL, AbortSignal */
 /* eslint-disable no-console */
 /**
  * Stepped Load Test Runner for CoffeeManage (default 5 -> 10 -> 20 VUs).
@@ -14,7 +14,8 @@
  * - Attendance Read (attendance_days + attendance_punches)
  * - Dashboard Read (stock_shortages + alerts + open orders)
  * - Reports Summary (Fastify API GET /reports/summary)
- * - Realtime Event Delivery (concurrent Supabase Realtime WS subscriptions on orders)
+ * - Realtime Event Delivery (concurrent order and table-status Broadcast subscribers)
+ * - Floorplan admin saves while the branch is under POS/KDS load
  *
  * Always cleans up all `loadtest_` data in `finally` and verifies 0 leftover rows
  * and 9/9 immutable DB triggers remain enabled.
@@ -276,6 +277,16 @@ async function setupTestFixtures({ admin, supabaseUrl, anonKey, runId, pgClient,
   if (bErr || !branch) throw new Error(`Failed to create test branch: ${bErr?.message}`);
   onCreated({branchId:branch.id,branchName,users});
 
+  const { data: floorZone, error: floorZoneErr } = await admin.from('floor_zones').insert({
+    branch_id: branch.id, name: `Loadtest floor ${runId}`, canvas_width: 800, canvas_height: 500, grid_size: 20,
+  }).select('id,version,canvas_width,canvas_height,grid_size').single();
+  if (floorZoneErr || !floorZone) throw new Error(`Failed to create floorplan test zone: ${floorZoneErr?.message}`);
+  const { data: floorTable, error: floorTableErr } = await admin.from('cafe_tables').insert({
+    branch_id: branch.id, zone_id: floorZone.id, name: `LT Table ${runId.slice(-6)}`, seats: 4,
+    shape: 'square', width: 100, height: 90, pos_x: 80, pos_y: 80, sort_order: 1,
+  }).select('id,name,seats,shape,width,height,pos_x,pos_y,rotation,color,badge_label,is_locked,sort_order,version').single();
+  if (floorTableErr || !floorTable) throw new Error(`Failed to create floorplan test table: ${floorTableErr?.message}`);
+
   const { data: cat, error: cErr } = await admin
     .from('menu_categories')
     .insert({
@@ -375,6 +386,7 @@ async function setupTestFixtures({ admin, supabaseUrl, anonKey, runId, pgClient,
     inventoryItemId: invItem.id,
     users,
     cashShiftId:cash.id,
+    floorplan: { zoneId: floorZone.id, tableId: floorTable.id, tableName: floorTable.name },
   };
 }
 
@@ -404,10 +416,10 @@ async function cleanupTestFixtures({ admin, pgClient, fixtures }) {
     await step('DELETE FROM public.po_lines WHERE po_id IN(SELECT id FROM public.purchase_orders WHERE branch_id=$1)',[branchId]);
     await step('DELETE FROM public.recipe_lines WHERE recipe_id IN(SELECT id FROM public.recipes WHERE branch_id=$1)',[branchId]);
     await step('DELETE FROM public.order_items WHERE order_id IN(SELECT id FROM public.orders WHERE branch_id=$1)',[branchId]);
-    const tables=['invoices','payments','stock_shortages','stock_movements','batches','orders','recipes','menu_items','menu_categories','purchase_orders','suppliers','stock_levels','inventory_items','attendance_punches','attendance_days','attendance_corrections','devices','alerts','cash_shifts','report_refresh_log'];
+    await step('DELETE FROM public.audit_log WHERE actor = ANY($1::uuid[]) OR entity_id = $2 OR entity_id IN (SELECT id::text FROM public.floor_decor_items WHERE branch_id=$2 UNION SELECT id::text FROM public.cafe_tables WHERE branch_id=$2 UNION SELECT id::text FROM public.floor_zones WHERE branch_id=$2)', [userIds, branchId]);
+    const tables=['invoices','payments','stock_shortages','stock_movements','batches','orders','floor_decor_items','cafe_tables','floor_zones','recipes','menu_items','menu_categories','purchase_orders','suppliers','stock_levels','inventory_items','attendance_punches','attendance_days','attendance_corrections','devices','alerts','cash_shifts','report_refresh_log'];
     for(const table of tables)await step(`DELETE FROM public.${table} WHERE branch_id=$1`,[branchId]);
     await step('DELETE FROM public.report_refresh_windows WHERE scope=$1',[branchId]);
-    await step('DELETE FROM public.audit_log WHERE actor = ANY($1::uuid[]) OR entity_id = $2', [userIds, branchId]);
     await step('DELETE FROM public.profiles WHERE id = ANY($1::uuid[])', [userIds]);
     await step('DELETE FROM public.branches WHERE id=$1',[branchId]);
     await pgClient.query('COMMIT');
@@ -472,7 +484,7 @@ async function openRealtimeSubscribers({ supabaseUrl, anonKey, token, branchId, 
           }, 8000);
 
           const ch = c
-            .channel(`lt-orders-${branchId}-${j}`)
+            .channel(`pos-broadcast:${branchId}`, { config: { broadcast: { self: false } } })
             .on(
               'postgres_changes',
               {
@@ -496,6 +508,18 @@ async function openRealtimeSubscribers({ supabaseUrl, anonKey, token, branchId, 
                 if (lag >= 0 && lag < 30_000) rtStats.deliveryLatenciesMs.push(lag);
               },
             )
+            .on('broadcast', { event: 'pos_event' }, (message) => {
+              rtStats.messagesReceived += 1;
+              const payload = message?.payload;
+              rtStats.egressBytes += Buffer.byteLength(JSON.stringify(payload ?? {}), 'utf8');
+              if (payload?.type === 'table_status') {
+                const sentAt = rtStats.statusSentAt.get(String(payload.orderId ?? ''));
+                if (sentAt !== undefined) rtStats.tableStatusDeliveryMs.push(performance.now() - sentAt);
+              } else if (payload?.type === 'floorplan_updated') {
+                const sentAt = rtStats.floorplanSentAt.get(Number(payload.version));
+                if (sentAt !== undefined) rtStats.floorplanDeliveryMs.push(performance.now() - sentAt);
+              }
+            })
             .subscribe((status) => {
               if (!settled && status === 'SUBSCRIBED') {
                 settled = true;
@@ -544,7 +568,15 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
   const dbBefore = await queryDbSnapshot(pgClient);
 
   const sentOrderTimes = new Map();
-  const rtStats = { messagesReceived: 0, egressBytes: 0, deliveryLatenciesMs: [] };
+  const rtStats = {
+    messagesReceived: 0,
+    egressBytes: 0,
+    deliveryLatenciesMs: [],
+    statusSentAt: new Map(),
+    tableStatusDeliveryMs: [],
+    floorplanSentAt: new Map(),
+    floorplanDeliveryMs: [],
+  };
   const rtPool = await openRealtimeSubscribers({
     supabaseUrl,
     anonKey,
@@ -621,6 +653,82 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
     'Content-Type': 'application/json',
   };
 
+  const broadcastClient = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    realtime: { params: { eventsPerSecond: 20 } },
+  });
+  broadcastClient.realtime.setAuth(fixtures.users.manager.token);
+  const broadcastChannel = broadcastClient.channel(`pos-broadcast:${fixtures.branchId}`);
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Timed out connecting load-test Broadcast publisher')), 8_000);
+    broadcastChannel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        clearTimeout(timeout);
+        resolve();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        clearTimeout(timeout);
+        reject(new Error(`Broadcast publisher channel ${status}`));
+      }
+    });
+  });
+
+  async function publishBranchEvent(event) {
+    if (event.type === 'table_status') rtStats.statusSentAt.set(event.orderId, performance.now());
+    if (event.type === 'floorplan_updated') rtStats.floorplanSentAt.set(event.version, performance.now());
+    await broadcastChannel.send({ type: 'broadcast', event: 'pos_event', payload: event });
+  }
+
+  let floorplanSaveCount = 0;
+  let floorplanSaveConflicts = 0;
+  let floorplanSaveBusy = false;
+  let floorplanEditTask = Promise.resolve();
+  const floorplanEditTimer = setInterval(() => {
+    if (floorplanSaveBusy) return;
+    floorplanSaveBusy = true;
+    floorplanEditTask = (async () => {
+      try {
+        const response = await fetch(`${apiBaseUrl}/ops/floorplan?branch_id=${encodeURIComponent(fixtures.branchId)}`, {
+          headers: managerHeaders,
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) return;
+        const snapshot = await response.json();
+        const zone = snapshot.zones?.find((item) => item.id === fixtures.floorplan.zoneId);
+        const table = snapshot.tables?.find((item) => item.id === fixtures.floorplan.tableId);
+        if (!zone || !table) return;
+        const tables = snapshot.tables.filter((item) => item.zone_id === zone.id).map((item) => ({
+          id: item.id, name: item.name, seats: item.seats, shape: item.shape, width: item.width, height: item.height,
+          pos_x: item.id === table.id ? (item.pos_x < zone.canvas_width - item.width - 40 ? item.pos_x + 20 : Math.max(0, item.pos_x - 20)) : item.pos_x,
+          pos_y: item.pos_y, rotation: item.rotation, color: item.color, badge_label: item.badge_label,
+          is_locked: item.is_locked, sort_order: item.sort_order,
+        }));
+        const decor = snapshot.decor.filter((item) => item.zone_id === zone.id).map((item) => ({
+          id: item.id, kind: item.kind, label: item.label, pos_x: item.pos_x, pos_y: item.pos_y,
+          width: item.width, height: item.height, rotation: item.rotation, color: item.color, sort_order: item.sort_order,
+        }));
+        const saved = await timedFetch('floorplan_admin_save', `${apiBaseUrl}/ops/floorplan/zones/${zone.id}/layout`, {
+          method: 'POST', headers: managerHeaders,
+          body: JSON.stringify({ branch_id: fixtures.branchId, expected_version: zone.version, tables, decor }),
+        });
+        if (saved.status === 409) {
+          floorplanSaveConflicts += 1;
+          return;
+        }
+        if (!saved.ok) return;
+        const result = JSON.parse(saved.text);
+        floorplanSaveCount += 1;
+        await publishBranchEvent({
+          type: 'floorplan_updated', branchId: fixtures.branchId, zoneId: zone.id,
+          version: Number(result.zone?.version ?? zone.version + 1),
+        });
+      } catch {
+        // Stage metrics record the request failure; do not abort the customer workload.
+      } finally {
+        floorplanSaveBusy = false;
+      }
+    })();
+  }, 10_000);
+
   // Poll DB connections every 2s during the stage
   const dbConnSamples = [];
   let running = true;
@@ -671,7 +779,8 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
           headers: staffHeaders,
           body: JSON.stringify({
             p_client_key: clientKey,
-            p_table_label: `LT-${(vuId % 20) + 1}`,
+            p_table_label: fixtures.floorplan.tableName,
+            p_table_id: fixtures.floorplan.tableId,
             p_items: [{ menu_item_id: itemId, qty: 1, note: 'loadtest' }],
           }),
         });
@@ -679,7 +788,13 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
           try {
             const parsed = JSON.parse(res.text);
             if (parsed?.id) {
-              sentOrderTimes.set(parsed.id, orderMeta);
+              const tableOrder = { ...orderMeta, createdAt: String(parsed.created_at ?? new Date().toISOString()), totalVnd: Number(parsed.total_vnd ?? 35_000) };
+              sentOrderTimes.set(parsed.id, tableOrder);
+              await publishBranchEvent({
+                type: 'table_status', branchId: fixtures.branchId, tableKey: fixtures.floorplan.tableName.trim().toLocaleLowerCase(),
+                tableId: fixtures.floorplan.tableId, orderId: parsed.id, status: parsed.status || 'sent',
+                totalVnd: tableOrder.totalVnd, createdAt: tableOrder.createdAt, updatedAt: new Date().toISOString(),
+              });
               if (openOrdersQueue.length < 200) {
                 openOrdersQueue.push({ id: parsed.id, status: parsed.status || 'sent' });
               }
@@ -713,6 +828,14 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
             });
             if (res.ok && openOrdersQueue.length < 200) {
               openOrdersQueue.push({ id: item.id, status: nextStatus });
+              const meta = sentOrderTimes.get(item.id);
+              if (meta) {
+                await publishBranchEvent({
+                  type: 'table_status', branchId: fixtures.branchId, tableKey: fixtures.floorplan.tableName.trim().toLocaleLowerCase(),
+                  tableId: fixtures.floorplan.tableId, orderId: item.id, status: nextStatus,
+                  totalVnd: meta.totalVnd, createdAt: meta.createdAt, updatedAt: new Date().toISOString(),
+                });
+              }
             }
           }
         } else {
@@ -776,11 +899,15 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
   const tStageStart = performance.now();
   await Promise.all(Array.from({ length: vus }, (_, i) => vuLoop(i + 1)));
   const actualDurationSec = (performance.now() - tStageStart) / 1000;
+  clearInterval(floorplanEditTimer);
+  await floorplanEditTask;
 
   // Brief settle for in-flight Realtime events
   await sleep(1000);
   running = false;
   await dbPoller;
+  await broadcastClient.removeChannel(broadcastChannel).catch(() => {});
+  broadcastClient.realtime.disconnect();
 
   const dbAfter = await queryDbSnapshot(pgClient);
   const apiMetrics = apiServer.getMetricsSince(stageStartWall);
@@ -838,6 +965,10 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
       messagesReceived: rtStats.messagesReceived,
       messagesPerSec: Number((rtStats.messagesReceived / actualDurationSec).toFixed(2)),
       deliveryLatencyMs: summarizeLatencies(rtStats.deliveryLatenciesMs),
+      tableStatusDeliveryMs: summarizeLatencies(rtStats.tableStatusDeliveryMs),
+      floorplanDeliveryMs: summarizeLatencies(rtStats.floorplanDeliveryMs),
+      floorplanSaveCount,
+      floorplanSaveConflicts,
     },
     apiProcess: {
       samples: apiMetrics.length,
@@ -859,7 +990,7 @@ async function runStage({ vus, durationMs, supabaseUrl, anonKey, apiBaseUrl, fix
   };
 
   console.log(
-    `[SUMMARY ${vus} VUs] RPS=${stageResult.rps} | p50=${stageResult.latencyMs.p50}ms | p95=${stageResult.latencyMs.p95}ms | p99=${stageResult.latencyMs.p99}ms | err=${stageResult.errorRatePct}% (4xx=${error4xx}, 5xx=${error5xx}, net=${networkErrors}) | DB conns peak=${peakDbTotal}/60 (active=${peakDbActive}) | RT msgs=${rtStats.messagesReceived} (${stageResult.realtime.messagesPerSec}/s, p95=${stageResult.realtime.deliveryLatencyMs.p95}ms) | API CPU=${stageResult.apiProcess.peakCpuPct}% RSS=${stageResult.apiProcess.peakRssMb}MB`,
+    `[SUMMARY ${vus} VUs] RPS=${stageResult.rps} | p50=${stageResult.latencyMs.p50}ms | p95=${stageResult.latencyMs.p95}ms | p99=${stageResult.latencyMs.p99}ms | err=${stageResult.errorRatePct}% (4xx=${error4xx}, 5xx=${error5xx}, net=${networkErrors}) | DB conns peak=${peakDbTotal}/60 (active=${peakDbActive}) | RT status p95=${stageResult.realtime.tableStatusDeliveryMs.p95}ms / floorplan p95=${stageResult.realtime.floorplanDeliveryMs.p95}ms (${floorplanSaveCount} admin saves, ${floorplanSaveConflicts} conflicts) | API CPU=${stageResult.apiProcess.peakCpuPct}% RSS=${stageResult.apiProcess.peakRssMb}MB`,
   );
 
   return stageResult;
@@ -967,7 +1098,7 @@ async function main() {
 
   results.finishedAt = new Date().toISOString();
   const sustained=results.stages.find(s=>s.vus===20);
-  results.criteria={sustained20:Boolean(sustained&&sustained.durationSec>=60&&sustained.latencyMs.p95<1500),zero5xx:results.stages.every(s=>s.error5xx===0&&s.networkErrors===0),connectionsUnder42:results.stages.every(s=>s.database.peakTotalConnections<42),herd:Boolean(results.herd?.passed),cleanup:Boolean(results.cleanup&&results.cleanup.enabledTriggers===9&&results.cleanup.extraLeftovers===0&&results.cleanup.authUsers===0&&Object.values(results.cleanup.leftover).every(n=>Number(n)===0))};
+  results.criteria={sustained20:Boolean(sustained&&sustained.durationSec>=60&&sustained.latencyMs.p95<1500),tableStatusUnder1s:results.stages.every(s=>s.realtime.tableStatusDeliveryMs.count>0&&s.realtime.tableStatusDeliveryMs.p95<1000),floorplanUnder1s:results.stages.every(s=>s.realtime.floorplanDeliveryMs.count>0&&s.realtime.floorplanDeliveryMs.p95<1000),adminFloorplanSaves:results.stages.reduce((n,s)=>n+s.realtime.floorplanSaveCount,0),zero5xx:results.stages.every(s=>s.error5xx===0&&s.networkErrors===0),connectionsUnder42:results.stages.every(s=>s.database.peakTotalConnections<42),herd:Boolean(results.herd?.passed),cleanup:Boolean(results.cleanup&&results.cleanup.enabledTriggers===9&&results.cleanup.extraLeftovers===0&&results.cleanup.authUsers===0&&Object.values(results.cleanup.leftover).every(n=>Number(n)===0))};
   if (OUTPUT_JSON) {
     fs.mkdirSync(path.dirname(OUTPUT_JSON), { recursive: true });
     fs.writeFileSync(OUTPUT_JSON, JSON.stringify(results, null, 2), 'utf8');

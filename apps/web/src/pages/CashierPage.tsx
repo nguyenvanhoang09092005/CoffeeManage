@@ -30,6 +30,8 @@ import type {
 } from '../features/operations/types';
 import { buildVietQrPayload } from '../features/operations/vietqr';
 import { mergeOrdersByUpdatedAt } from '../features/operations/order-merge';
+import { TablePicker } from '../features/floorplan/TablePicker';
+import { useTableBoard } from '../features/floorplan/use-floorplan';
 
 const VndAmountSchema = z.coerce
   .number()
@@ -51,6 +53,7 @@ export default function CashierPage() {
   const isManagerUp = state.profile?.role === 'manager' || state.profile?.role === 'admin';
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [cashTenderedRaw, setCashTenderedRaw] = useState('');
   const [transferRef, setTransferRef] = useState('');
@@ -112,6 +115,8 @@ export default function CashierPage() {
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
   const servedOrders = useMemo(() => orders.filter((o) => o.status === 'served'), [orders]);
   const paidOrders = useMemo(() => orders.filter((o) => o.status === 'paid'), [orders]);
+  const servedUpdatedAt = ordersQuery.dataUpdatedAt;
+  const tableBoard = useTableBoard(branchId, servedOrders, servedUpdatedAt);
   const shifts = useMemo(() => shiftsQuery.data ?? [], [shiftsQuery.data]);
   const activeShift = useMemo(() => shifts.find((s) => s.status === 'open') ?? null, [shifts]);
 
@@ -133,8 +138,9 @@ export default function CashierPage() {
     return map;
   }, [invoicesQuery.data]);
 
-  const selectedOrder =
-    servedOrders.find((o) => o.id === selectedOrderId) ?? servedOrders[0] ?? null;
+  const selectedOrder = selectedTableId
+    ? servedOrders.find((order) => order.tableId === selectedTableId || (!order.tableId && order.tableLabel === tableBoard.snapshot?.tables.find((table) => table.id === selectedTableId)?.name)) ?? null
+    : servedOrders.find((o) => o.id === selectedOrderId) ?? servedOrders[0] ?? null;
 
   const selectedOrderKeyId = selectedOrder?.id ?? null;
   const paymentIdempotencyKey = useMemo(() => {
@@ -210,6 +216,13 @@ export default function CashierPage() {
       setCashTenderedRaw('');
       setTransferRef('');
       setSelectedOrderId(null);
+      setSelectedTableId(null);
+      if (client.broadcastBranchEvent && result.order.tableLabel) {
+        void client.broadcastBranchEvent(branchId, {
+          type: 'table_status', branchId, tableKey: result.order.tableLabel.trim().toLocaleLowerCase(), tableId: result.order.tableId ?? null, orderId: result.order.id,
+          status: result.order.status, totalVnd: result.order.totalVnd, createdAt: result.order.createdAt, updatedAt: result.order.updatedAt,
+        });
+      }
       setReceiptState(result);
       setFeedback({
         kind: 'success',
@@ -313,6 +326,25 @@ export default function CashierPage() {
         />
       ) : null}
 
+      {tableBoard.snapshot?.tables.length ? (
+        <Card className="no-print">
+          <CardContent className="p-3 sm:p-4">
+            <TablePicker
+              snapshot={tableBoard.snapshot}
+              statusByTableId={tableBoard.statusByTableId}
+              selectedTableId={selectedTableId}
+              compact
+              title="Chọn bàn cần thanh toán"
+              onSelect={(table) => {
+                setSelectedTableId(table.id);
+                setSelectedOrderId(servedOrders.find((order) => order.tableId === table.id || (!order.tableId && order.tableLabel === table.name))?.id ?? null);
+                setCashTenderedRaw(String(servedOrders.find((order) => order.tableId === table.id || (!order.tableId && order.tableLabel === table.name))?.totalVnd ?? ''));
+              }}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
       <div className="no-print grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -336,6 +368,7 @@ export default function CashierPage() {
                       variant={selectedOrder?.id === order.id ? 'default' : 'outline'}
                       onClick={() => {
                         setSelectedOrderId(order.id);
+                        setSelectedTableId(order.tableId ?? null);
                         setCashTenderedRaw(String(order.totalVnd));
                       }}
                     >

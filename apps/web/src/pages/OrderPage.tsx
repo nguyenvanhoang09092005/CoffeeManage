@@ -49,20 +49,13 @@ import type {
   OrderStatus,
 } from '../features/operations/types';
 import { useBranchKdsSetting } from '../features/operations/use-branch-kds';
+import { TablePicker } from '../features/floorplan/TablePicker';
+import { broadcastTableStatus, useTableBoard } from '../features/floorplan/use-floorplan';
+import type { CafeTable } from '../features/floorplan/types';
 
-const TABLE_PRESETS = [
-  'Mang đi',
-  'Bàn 1',
-  'Bàn 2',
-  'Bàn 3',
-  'Bàn 4',
-  'Bàn 5',
-  'Bàn 6',
-  'Bàn 7',
-  'Bàn 8',
-] as const;
+const TABLE_PRESETS = ['Mang đi'] as const;
 
-const OPEN_ORDER_STATUSES: OrderStatus[] = ['sent', 'preparing', 'ready', 'served'];
+const OPEN_ORDER_STATUSES: OrderStatus[] = ['open', 'sent', 'preparing', 'ready', 'served'];
 
 const OrderDraftSchema = z.object({
   clientKey: z.guid(),
@@ -115,6 +108,7 @@ export default function OrderPage() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [tableLabel, setTableLabel] = useState<string>('Mang đi');
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [cart, setCart] = useState<OrderCartLine[]>([]);
   const [draftClientKey, setDraftClientKey] = useState<string>(() => createClientKey());
   const [draftRestored, setDraftRestored] = useState(false);
@@ -151,6 +145,7 @@ export default function OrderPage() {
   } | null>(null);
 
   const syncingRef = useRef(false);
+  const tableChoiceMade = useRef(false);
   const backoffAttemptRef = useRef(0);
   const backoffTimerRef = useRef<number | null>(null);
 
@@ -213,6 +208,30 @@ export default function OrderPage() {
     staleTime: 15_000,
     queryFn: () => client.listOrders(branchId, OPEN_ORDER_STATUSES),
   });
+  const tableBoard = useTableBoard(branchId, openOrdersQuery.data ?? [], openOrdersQuery.dataUpdatedAt);
+  const tablePresets = useMemo(
+    () => [...TABLE_PRESETS, ...(tableBoard.snapshot?.tables ?? []).map((table) => table.name)],
+    [tableBoard.snapshot?.tables],
+  );
+
+  useEffect(() => {
+    tableChoiceMade.current = false;
+    setSelectedTableId(null);
+  }, [branchId]);
+
+  useEffect(() => {
+    const tables = tableBoard.snapshot?.tables ?? [];
+    if (tableChoiceMade.current) return;
+    if (!tables.length) return;
+    if (selectedTableId && tables.some((table) => table.id === selectedTableId && !table.isLocked)) return;
+    const restoredTable = tables.find((table) => table.name === tableLabel && !table.isLocked);
+    const firstFree = tables.find((table) => tableBoard.statusByTableId.get(table.id)?.status === 'free');
+    const initial = restoredTable ?? firstFree ?? tables.find((table) => !table.isLocked);
+    if (initial && !editingOrder && cart.length === 0) {
+      setSelectedTableId(initial.id);
+      setTableLabel(initial.name);
+    }
+  }, [branchId, tableBoard.snapshot, tableBoard.statusByTableId, selectedTableId, tableLabel, editingOrder, cart.length]);
 
   useRealtimeDomain(
     'ops',
@@ -272,10 +291,12 @@ export default function OrderPage() {
       }
     }
     if (restored.length > 0) {
+      tableChoiceMade.current = true;
       setTableLabel(saved.tableLabel || 'Mang đi');
+      setSelectedTableId(tableBoard.snapshot?.tables.find((table) => table.name === saved.tableLabel)?.id ?? null);
       setCart(restored);
     }
-  }, [branchId, draftRestored, allItems.length, editingOrder, itemById]);
+  }, [branchId, draftRestored, allItems.length, editingOrder, itemById, tableBoard.snapshot]);
 
   // Auto-save draft cart in new-order mode
   useEffect(() => {
@@ -301,6 +322,7 @@ export default function OrderPage() {
       if (!map.has(key)) {
         map.set(key, order);
       }
+      if (order.tableId && !map.has(order.tableId)) map.set(order.tableId, order);
     }
     return map;
   }, [openOrders]);
@@ -581,6 +603,8 @@ export default function OrderPage() {
       });
 
     setEditingOrder(order);
+    tableChoiceMade.current = true;
+    setSelectedTableId(order.tableId ?? tableBoard.snapshot?.tables.find((table) => table.name === order.tableLabel)?.id ?? null);
     setTableLabel(order.tableLabel || 'Mang đi');
     setCart(activeLines);
     setEditOps([]);
@@ -600,11 +624,28 @@ export default function OrderPage() {
     setStatusMessage(null);
   }
 
-  function handleSelectTable(preset: string) {
-    setTableLabel(preset);
+  function handleSelectTable(preset: string | CafeTable) {
+    const table = typeof preset === 'string'
+      ? null
+      : preset;
+    const label = table?.name ?? preset as string;
+    tableChoiceMade.current = true;
+    if (table?.isLocked) {
+      const existing = openOrdersByTable.get(table.id) ?? openOrdersByTable.get(label);
+      if (existing && !editingOrder && cart.length === 0) {
+        setSelectedTableId(table.id);
+        setTableLabel(label);
+        loadOrderIntoEditMode(existing);
+        return;
+      }
+      setStatusMessage({ kind: 'error', text: `${table.name} đang tạm khóa, vui lòng chọn bàn khác.` });
+      return;
+    }
+    setSelectedTableId(table?.id ?? (tableBoard.snapshot?.tables.find((item) => item.name === label)?.id ?? null));
+    setTableLabel(label);
     // If not already editing and cart is empty, auto-load open order for that table if any (except Mang đi)
-    if (!editingOrder && cart.length === 0 && preset !== 'Mang đi') {
-      const existing = openOrdersByTable.get(preset);
+    if (!editingOrder && cart.length === 0 && label !== 'Mang đi') {
+      const existing = table?.id ? openOrdersByTable.get(table.id) : openOrdersByTable.get(label);
       if (existing) {
         loadOrderIntoEditMode(existing);
       }
@@ -756,6 +797,7 @@ export default function OrderPage() {
           delta: result.delta,
         });
       }
+      broadcastTableStatus(client, branchId, result.order);
 
       void queryClient.invalidateQueries({ queryKey: ['open-orders', branchId] });
       void queryClient.invalidateQueries({ queryKey: ['kds-orders', branchId] });
@@ -863,6 +905,7 @@ export default function OrderPage() {
         clientKey: currentKey,
         branchId,
         tableLabel: parsed.data.tableLabel,
+        tableId: selectedTableId,
         items: parsed.data.items,
       });
 
@@ -870,6 +913,12 @@ export default function OrderPage() {
       setCart([]);
       saveOrderDraft(branchId, null);
       setDraftClientKey(createClientKey());
+      if (submitted.id && client.broadcastBranchEvent) {
+        void client.broadcastBranchEvent(branchId, {
+          type: 'table_status', branchId, tableKey: tableLabel.trim().toLocaleLowerCase(), tableId: submitted.tableId ?? selectedTableId, orderId: submitted.id,
+          status: submitted.status, totalVnd: submitted.totalVnd, createdAt: submitted.createdAt, updatedAt: submitted.updatedAt,
+        });
+      }
       setMobileDrawerOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['open-orders', branchId] });
       setStatusMessage({
@@ -1000,7 +1049,7 @@ export default function OrderPage() {
   }
 
   const cartPanelProps = {
-    tablePresets: TABLE_PRESETS,
+    tablePresets,
     tableLabel,
     openOrdersByTable,
     editingOrder,
@@ -1074,6 +1123,20 @@ export default function OrderPage() {
           ) : null}
         </div>
       </div>
+
+      {tableBoard.snapshot?.tables.length ? (
+        <Card className="border-border/70">
+          <CardContent className="p-3 sm:p-4">
+            <TablePicker
+              snapshot={tableBoard.snapshot}
+              statusByTableId={tableBoard.statusByTableId}
+              selectedTableId={selectedTableId}
+              onSelect={(table) => handleSelectTable(table)}
+              title={`Bàn đang chọn: ${tableLabel}`}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
 
       {statusMessage ? (
         <Alert variant={statusMessage.kind === 'error' ? 'destructive' : 'default'}>

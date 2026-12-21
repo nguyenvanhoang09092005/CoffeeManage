@@ -42,6 +42,7 @@ import {
   ManagerAttendancePage,
   ManagerSchedulePage,
   MenuManagePage,
+  FloorplanManagePage,
   MfaPage,
   OrderPage,
   PrivacyPage,
@@ -132,6 +133,7 @@ export function AppShellRouter({
 
           <Route element={<RoleGuard allowedRoles={['manager', 'admin']} />}>
             <Route path="/manager/menu" element={<MenuManagePage />} />
+            <Route path="/manager/floorplan" element={<FloorplanManagePage />} />
             <Route path="/manager/attendance" element={<ManagerAttendancePage />} />
             <Route path="/manager/overview" element={<ReportsDashboardPage />} />
             <Route path="/manager/schedule" element={<ManagerSchedulePage />} />

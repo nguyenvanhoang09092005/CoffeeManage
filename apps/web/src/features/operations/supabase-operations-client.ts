@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validateMenuImageFile } from './cloudinary-url';
+import { createApiFloorplanClient } from '../floorplan/floorplan-api';
 import type {
   BranchBroadcastEvent,
   CashShiftRecord,
@@ -80,6 +81,7 @@ function mapOrder(row: Record<string, unknown>, items: OrderItemRecord[] = []): 
     clientKey: row.client_key ? String(row.client_key) : null,
     branchId: String(row.branch_id),
     tableLabel: row.table_label ? String(row.table_label) : null,
+    tableId: row.table_id ? String(row.table_id) : null,
     status: String(row.status) as OrderStatus,
     version: typeof row.version === 'number' ? row.version : Number(row.version ?? 1),
     createdBy: String(row.created_by ?? ''),
@@ -177,7 +179,7 @@ export function createSupabaseOperationsClient(
     const { data, error } = await client
       .from('orders')
       .select(
-        'id, client_key, branch_id, table_label, status, version, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
+        'id, client_key, branch_id, table_id, table_label, status, version, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
       )
       .eq('id', orderId)
       .maybeSingle();
@@ -187,6 +189,8 @@ export function createSupabaseOperationsClient(
   }
 
   return {
+    floorplan: createApiFloorplanClient(client, apiUrl),
+
     async listMenuCategories(branchId: string) {
       const { data, error } = await client
         .from('menu_categories')
@@ -361,6 +365,7 @@ export function createSupabaseOperationsClient(
         p_client_key: input.clientKey,
         p_table_label: input.tableLabel.trim() || 'Mang đi',
         p_items: payloadItems,
+        ...(input.tableId ? { p_table_id: input.tableId } : {}),
       });
 
       if (error || !data) {
@@ -472,8 +477,8 @@ export function createSupabaseOperationsClient(
         .from('orders')
         .select(
           kds
-            ? 'id,branch_id,table_label,status,version,total_vnd,created_at,updated_at,order_items(id,order_id,menu_item_id,qty,unit_price_vnd,note,status,cancel_reason,replaced_by_item_id,menu_items(name))'
-            : 'id, client_key, branch_id, table_label, status, version, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
+            ? 'id,branch_id,table_id,table_label,status,version,total_vnd,created_at,updated_at,order_items(id,order_id,menu_item_id,qty,unit_price_vnd,note,status,cancel_reason,replaced_by_item_id,menu_items(name))'
+            : 'id, client_key, branch_id, table_id, table_label, status, version, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
         )
         .eq('branch_id', branchId)
         .order('created_at', { ascending: false })

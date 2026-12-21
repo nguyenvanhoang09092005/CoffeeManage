@@ -29,6 +29,7 @@ export const OrderPage = lazyWithPreload(() => import('../pages/OrderPage'));
 export const KdsPage = lazyWithPreload(() => import('../pages/KdsPage'));
 export const CashierPage = lazyWithPreload(() => import('../pages/CashierPage'));
 export const MenuManagePage = lazyWithPreload(() => import('../pages/MenuManagePage'));
+export const FloorplanManagePage = lazyWithPreload(() => import('../pages/FloorplanManagePage'));
 export const StaffAttendancePage = lazyWithPreload(() => import('../pages/StaffAttendancePage'));
 export const ManagerAttendancePage = lazyWithPreload(() => import('../pages/ManagerAttendancePage'));
 export const StaffShiftsPage = lazyWithPreload(() => import('../pages/StaffShiftsPage'));
@@ -51,6 +52,7 @@ export const prefetchRoute = createRoutePrefetcher({
   '/privacy': PrivacyPage.preload,
   '/account': AccountPage.preload,
   '/manager/menu': MenuManagePage.preload,
+  '/manager/floorplan': FloorplanManagePage.preload,
   '/manager/attendance': ManagerAttendancePage.preload,
   '/manager/overview': ReportsDashboardPage.preload,
   '/manager/schedule': ManagerSchedulePage.preload,
