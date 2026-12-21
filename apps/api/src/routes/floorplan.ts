@@ -180,6 +180,12 @@ export function registerFloorplanRoutes(app: FastifyInstance, deps: FloorplanRou
       reply.status(403).send({
         error: { code: 'FORBIDDEN', message: 'Chỉ Admin hoặc Quản lý mới được chỉnh sửa sơ đồ bàn.' },
       });
+      return;
+    }
+    if (actor.aal !== 'aal2') {
+      reply.status(403).send({
+        error: { code: 'MFA_AAL2_REQUIRED', message: 'Cần xác minh MFA trước khi chỉnh sửa sơ đồ bàn.' },
+      });
     }
   }
 

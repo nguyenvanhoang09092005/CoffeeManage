@@ -27,6 +27,7 @@ const BASE_CONFIG: ApiEnv = {
 const ACTORS: Record<string, AuthActor> = {
   'staff-token': { id: 'staff-1', role: 'staff', branchId: BRANCH_1, isActive: true, aal: 'aal1', passwordAuthAt: null },
   'manager-token': { id: 'mgr-1', role: 'manager', branchId: BRANCH_1, isActive: true, aal: 'aal2', passwordAuthAt: null },
+  'manager-aal1-token': { id: 'mgr-2', role: 'manager', branchId: BRANCH_1, isActive: true, aal: 'aal1', passwordAuthAt: null },
   'admin-token': { id: 'adm-1', role: 'admin', branchId: BRANCH_1, isActive: true, aal: 'aal2', passwordAuthAt: null },
 };
 
@@ -216,6 +217,19 @@ describe('Floorplan API routes', () => {
     });
     expect(r4.statusCode).toBe(403);
 
+    await app.close();
+  });
+
+  it('requires AAL2 before managers can change the floorplan', async () => {
+    const app = buildTestApp(makeStubService());
+    const response = await app.inject({
+      method: 'POST',
+      url: '/ops/floorplan/zones',
+      headers: { authorization: 'Bearer manager-aal1-token' },
+      payload: { name: 'Tầng 2' },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error.code).toBe('MFA_AAL2_REQUIRED');
     await app.close();
   });
 
