@@ -152,3 +152,14 @@ Xem hướng dẫn chi tiết tại:
 - Hạ tầng VPS, Cloudflare, Caddy, Docker Compose production: [`deploy/SERVER_SETUP.md`](deploy/SERVER_SETUP.md)
 - Sao lưu mã hóa (`pg_dump` + WAL + `age` + `rclone`, RPO ≤ 15 phút / RTO ≤ 30 phút): [`deploy/backup/README.md`](deploy/backup/README.md)
 - Hướng dẫn sử dụng theo vai trò: [`docs/HUONG_DAN_admin.md`](docs/HUONG_DAN_admin.md), [`docs/HUONG_DAN_manager.md`](docs/HUONG_DAN_manager.md), [`docs/HUONG_DAN_staff.md`](docs/HUONG_DAN_staff.md)
+
+
+### Khu vực theo vai trò
+
+Một tài khoản có một vai trò: `/staff/*` cho nhân viên, `/manager/*` cho quản lý, `/admin/*` cho quản trị. Truy cập khu vực khác trả trang 403; không kế thừa quyền mở màn hình của vai trò khác. Màn hình chung về bảo mật được mở qua `/{role}/account`; URL cũ `/account` và `/privacy` chuyển sang khu vực đang đăng nhập.
+
+[Bảng kiểm kê và báo cáo role separation](docs/ROLE_SEPARATION.md) mô tả đủ 54 route. Registry `apps/web/src/router/role-routes.ts` sinh menu/guard/test. API dùng policy tập trung và kiểm tra scope tại service; Supabase dùng RLS/RPC. Staff chỉ mở KDS ở vị trí `barista`, quầy thu ngân ở vị trí `cashier`.
+
+Áp dụng migrations `0025_role_workspaces.sql` và `0026_role_operations.sql` trước khi triển khai web/API. Auth đăng ký phiên bằng `session_id` từ JWT; số thiết bị mặc định lấy từ `app_settings.max_login_devices`. Mỗi người xem/thu hồi phiên của mình, Admin+AAL2 quản lý toàn bộ và cấu hình kiosk. Phiên bị thu hồi mất quyền tại DB và API ngay; UI kiểm tra lại khi focus/online và mỗi 45 giây.
+
+Local QA: đặt `ROLE_WORKSPACE_SEED=1` rồi `npm run seed:dev` trên Supabase localhost để tạo tài khoản giả đủ ba vai trò và vị trí phục vụ/pha chế/thu ngân. Mật khẩu sinh ngẫu nhiên, không commit tài khoản hay thông tin xác thực. `npm run test:role-ui` chạy Playwright với dữ liệu giả, chụp vào `tmp/role-ui/`; bài này không thay thế test Supabase Realtime live.

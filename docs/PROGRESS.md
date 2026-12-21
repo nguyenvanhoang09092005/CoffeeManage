@@ -1,11 +1,10 @@
 # PROGRESS — đọc file này ĐẦU TIÊN, cập nhật SAU MỖI task (giữ ≤60 dòng)
-
 ## Trạng thái
-- Phase hiện tại: **FLOORPLAN đang triển khai trên `feat/table-floorplan` — migration `0024`, API Fastify có RBAC/cache/ETag, editor quản lý bố cục, chọn bàn theo sơ đồ/danh sách ở Order và Thu ngân, delta trạng thái theo chi nhánh**
-- **Task kế tiếp (đúng 1 việc):** Chạy migration/RLS `0024` và smoke/load test trên PostgreSQL khả dụng, chụp UI ở 1920/1366/768/390px, rồi hoàn tất commit/push
-- Cập nhật lần cuối: 2026-12-21 · Dở dang trong scope: CI dừng ở `test:db` vì Docker Desktop daemon không có; chưa đo tải realtime nhiều thiết bị hoặc chụp UI live
-
+- Phase hiện tại: **ROLE-SEPARATION trên `feat/role-separation`: 54 route riêng, guard/menu theo vai trò, session/RLS/private topic `0025` + workflow quản lý `0026`; kiểm thử và báo cáo tại `docs/ROLE_SEPARATION.md`**
+- **Task kế tiếp (đúng 1 việc):** Kiểm chứng Supabase live hai thiết bị (realtime/presence/version/thu hồi phiên), tải đồng thời và cấu hình thiết bị theo khu vực; hoàn thiện refinements trong `ROLE_SEPARATION.md`.
+- Cập nhật lần cuối: 2026-12-21 · Backup `backup/before-role-separation-20261221`; PostgreSQL 18 tạm riêng cổng 55439, chưa áp migration lên hosted DB; Playwright dùng dữ liệu giả; không đánh dấu live PASS. CI cục bộ PASS (370web/122API/74script/651SQL/RLS54/concurrency22), backup54+sentinel PASS; UI giả lập 208 route-device PASS, initial JS188.8KB; xem báo cáo trước deploy.
 ## Checklist phase
+- [ ] ROLE-SEPARATION: triển khai cục bộ + CI/RLS/UI xong; còn acceptance Supabase live và refinements trong báo cáo.
 - [x] P0 Khởi tạo, CI, env mẫu, gitleaks
 - [x] P1 Schema + RLS + Auth + MFA + audit + sửa lỗi rà soát P1 (`p1-fix-done`)
 - [x] P2 Design system + khung app + PWA (`p2-done`)
@@ -28,8 +27,7 @@
 - [x] OPT-P4: B1 calibration + B2 auto-refresh + B3 stale-merge + B4 write guard audit/0022 retention dispatcher
 - [x] OPT-P5: Chuyển trang tức thì + navigation performance (prefetch khi hover/focus/touch; 188/188 web tests, initial 187.3KB gzip, route nặng nhất 237.6KB)
 - [x] HOTFIX-ADMIN-USERS + OPTIMIZE-PROJECT: CORS preflight PATCH/DELETE; dọn `ci.log`/`.lighthouseci`, `.dockerignore`/`.gitattributes`, debounce search + memo `AdminUsersPage`/`InventoryPage`, graceful shutdown API, `.github/` templates & `README.md` (189 web/110 API/74 scripts PASS)
-- [ ] FLOORPLAN: `0024` thêm khu vực/bàn/trang trí, backfill đơn cũ, RLS + RPC lưu nguyên tử; `/manager/floorplan`, Order/Thu ngân dùng cùng canvas và lựa chọn dạng danh sách; load runner đo delta bàn/layout và dọn fixture; còn chờ chạy SQL/RLS + load trên PostgreSQL khả dụng
-
+- [ ] FLOORPLAN: `0024` thêm khu vực/bàn/trang trí, backfill đơn cũ, RLS + RPC lưu nguyên tử; `/manager/floorplan`, Order/Thu ngân dùng cùng canvas và lựa chọn dạng danh sách; load runner đo delta bàn/layout và dọn fixture; SQL/RLS0024 22/22 PASS trong role-separation; còn đo tải live
 ## Quyết định đã chốt (không hỏi lại)
 - Stack: React+Vite+TS / Supabase (Postgres, Auth, Realtime, RLS) / Fastify mỏng / Cloudinary (menu) + Supabase Storage private (nhân sự).
 - Tiền: int VND. Giờ: UTC lưu, hiển thị Asia/Ho_Chi_Minh. Tham số luật ở `legal_params` (`needs_verification = true` nếu chưa xác minh).
@@ -39,7 +37,6 @@
 - UI/PWA (P2–P8): `design-system/MASTER.md`, Tailwind v4 + shadcn/ui, lazy routes (`initial JS 181.8 KB`, `total 249.4 KB` gzip), Lighthouse CI mobile ≥ 90, PWA `prompt`, CSP chặt (`frame-ancestors 'none'`), cấm `dangerouslySetInnerHTML`.
 - P3–P9: `0004`–`0010` (Order/KDS/VietQR/MockInvoiceProvider, Chấm công GPS/device, Xếp lịch `btree_gist`, Kho FEFO/BQGQ, Lương tất định + PDF + AAL2, Báo cáo 9 MV + CSV/XLSX, Hardening 44/44 bảng RLS + `offboard_employee` + `docs/INCIDENT.md`).
 - P10 Deploy/Backup/Monitoring/UAT: `deploy/docker-compose.prod.yml` (Caddy + API + Supabase self-host + backup, `internal_net`, non-root, CPU/RAM limits, healthcheck), `deploy/Caddyfile`, `deploy/Dockerfile.api`, `deploy/SERVER_SETUP.md`, `deploy/backup/` (`pg_dump` + WAL + `age` + offsite `rclone` ≥ 30 ngày, **RPO ≤ 15 phút / RTO ≤ 30 phút**), `scripts/test-backup-restore.mjs` (PASS 44 bảng RLS + sentinel), `/health` + `/healthz` + `deploy/monitoring/` (Uptime Kuma, Netdata, Grafana, cảnh báo Telegram/email), `.github/workflows/deploy.yml` (ghim SHA, migration chỉ thêm chạy trước + auto-rollback), `tests/perf/order-load.js` (k6 50 VUs, `p95 < 500ms`), `docs/UAT.md` + `docs/HUONG_DAN_{admin,manager,staff}.md`.
-
 ## Bẫy / lưu ý đã gặp
 - `zod <4.6.6` có lỗ hổng high; dùng `zod ^4.6.7`, `zod/v4-mini` ở web.
 - Trong `SECURITY DEFINER`, kiểm `current_setting('role', true)` kết hợp `auth.uid() is null` thay vì `current_user`.
@@ -47,14 +44,11 @@
 - Script k6 (`tests/perf/order-load.js`) cần khai báo `/* global __ENV, __VU, __ITER */` để qua ESLint `no-undef`.
 - Vitest (`apps/web`): `testTimeout: 15000`; `npm run check:lhci` cần chạy ngoài sandbox trên Windows để headless Chrome nối `127.0.0.1:4173`.
 - **FIX-CLEANUP:** Toàn bộ bảng kho (`0007_inventory.sql`) dùng cột `item_id` (không phải `inventory_item_id`); khi chạy nhiều `DELETE` trong 1 transaction `SET LOCAL session_replication_role = 'replica'`, phải bọc từng bước bằng `SAVEPOINT` để lỗi 1 bước không làm abort cả transaction (`25P02`).
-
 ## Lệnh hay dùng
 - `npm run ci` · `npm run create:admin` · `npm run seed:dev` · `npm run test:db` · `npm run test:backup-restore` · `npm run check:rls` · `npm run check:lhci` · `docker compose -f docker-compose.dev.yml up -d --wait` · `python -m graphify update .`
-
 ## Backlog (ý tưởng ngoài phạm vi hiện tại)
 - [P8+] VietQR/HĐĐT thật chờ chủ quán; retention `audit_log` chờ kế toán/luật sư, KHÔNG tự chọn thời hạn. Bundle còn ~5KB tổng; probe tách admin tạo dư địa route ~18,8KB, chưa đạt 15KB dư địa tổng.
 - [Tạm hoãn, làm sau chuỗi tối ưu] SMTP/Docker hạ tầng/`DEFAULT_NEW_USER_PASSWORD`/`WEB_BASE_URL`, G6.2/G6.4/G6.5/G6.6 và Go-Live VPS thật (P9/P10); DB test tạm đã chạy cho CI.
-
 ## Vấn đề mở cần người dùng quyết
 - Cung cấp sau chuỗi tối ưu: `DOMAIN`, `SERVER_IP`, `DEPLOY_USER`, `SSH_PORT`, `ORG_PLACEHOLDER` (GHCR), `BACKUP_AGE_RECIPIENT`, `OFFSITE_REMOTE` (R2/B2/S3), `ALERT_TELEGRAM_BOT_TOKEN`/`CHAT_ID`, `SMTP_*`, Cloudinary prod.
 - Kế toán/luật sư xác nhận toàn bộ `needs_verification = true` trong `legal_params` và mẫu thông báo vi phạm NĐ 356/2025/NĐ-CP trước Go-Live.
