@@ -1,0 +1,2 @@
+import { WorkspaceFrame, DataWorkspace } from '../../features/workspaces/WorkspacePrimitives';
+export default function ManagerPayrollPage() { return <WorkspaceFrame title="Công & Lương · Chi nhánh" description="Điều hành và duyệt trong chi nhánh"><DataWorkspace module="payroll" columns={[{ "key": "work_date", "label": "Ngày công" }, { "key": "user_id", "label": "Nhân viên" }, { "key": "worked_minutes", "label": "Phút công" }, { "key": "ot_minutes", "label": "Phút tăng ca" }]} exportable={false}/></WorkspaceFrame>; }

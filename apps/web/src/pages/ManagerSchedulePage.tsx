@@ -85,11 +85,11 @@ interface ShiftFormState {
   changeReason: string;
 }
 
-export default function ManagerSchedulePage() {
+export default function ManagerSchedulePage({branchOverride}:{branchOverride?:string}) {
   const { state } = useAuth();
   const { client } = useScheduling();
   const profile = state.profile;
-  const branchId = profile?.branchId ?? '';
+  const branchId = profile?.role === 'admin' ? branchOverride ?? profile.branchId ?? '' : profile?.branchId ?? '';
 
   const [weekStart, setWeekStart] = useState(() => getMondayDateKey(Date.now()));
   const [coworkers, setCoworkers] = useState<BranchCoworker[]>([]);

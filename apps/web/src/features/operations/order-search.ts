@@ -62,10 +62,10 @@ export interface PersistedOrderDraft {
   savedAt: string;
 }
 
-export function readOrderDraft(branchId: string): PersistedOrderDraft | null {
+export function readOrderDraft(branchId: string, ownerId = 'legacy'): PersistedOrderDraft | null {
   if (typeof window === 'undefined' || !branchId) return null;
   try {
-    const raw = window.localStorage.getItem(`${DRAFT_CART_PREFIX}${branchId}`);
+    const raw = window.localStorage.getItem(`${DRAFT_CART_PREFIX}${ownerId}:${branchId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PersistedOrderDraft;
     if (!parsed || !Array.isArray(parsed.lines)) return null;
@@ -75,13 +75,13 @@ export function readOrderDraft(branchId: string): PersistedOrderDraft | null {
   }
 }
 
-export function saveOrderDraft(branchId: string, draft: PersistedOrderDraft | null): void {
+export function saveOrderDraft(branchId: string, draft: PersistedOrderDraft | null, ownerId = 'legacy'): void {
   if (typeof window === 'undefined' || !branchId) return;
   try {
     if (!draft || draft.lines.length === 0) {
-      window.localStorage.removeItem(`${DRAFT_CART_PREFIX}${branchId}`);
+      window.localStorage.removeItem(`${DRAFT_CART_PREFIX}${ownerId}:${branchId}`);
     } else {
-      window.localStorage.setItem(`${DRAFT_CART_PREFIX}${branchId}`, JSON.stringify(draft));
+      window.localStorage.setItem(`${DRAFT_CART_PREFIX}${ownerId}:${branchId}`, JSON.stringify(draft));
     }
   } catch {
     // ignore storage errors

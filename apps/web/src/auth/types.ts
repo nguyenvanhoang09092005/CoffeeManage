@@ -9,6 +9,8 @@ export interface AuthProfile {
   fullName: string;
   isActive: boolean;
   mustChangePassword?: boolean;
+  permissionTemplate?: string;
+  kioskPath?: string | null;
 }
 
 export interface AuthSessionSummary {
@@ -32,6 +34,7 @@ export type AuthStateChangeCallback = (
 ) => void;
 
 export interface AuthClient {
+  recordDeniedAccess?(path: string): Promise<void>;
   getSession(): Promise<AuthSessionSummary | null>;
   onAuthStateChange(cb: AuthStateChangeCallback): () => void;
   signInWithPassword(

@@ -56,6 +56,7 @@ export interface OrderRecord {
   tableId?: string | null;
   status: OrderStatus;
   version?: number;
+  priority?: number;
   createdBy: string;
   totalVnd: number;
   voidReason: string | null;
@@ -241,6 +242,7 @@ export interface SetBranchKdsResult {
 }
 
 export type BranchBroadcastEvent =
+  | { type: 'editing_order'; branchId: string; orderId: string; deviceId: string }
   | { type: 'kds_setting_changed'; branchId: string; kdsEnabled: boolean; transitionedOrderCount: number }
   | { type: 'menu_item_sold_out'; branchId: string; menuItemId: string; isActive: boolean }
   | { type: 'order_edited'; branchId: string; orderId: string; delta: OrderEditDelta }

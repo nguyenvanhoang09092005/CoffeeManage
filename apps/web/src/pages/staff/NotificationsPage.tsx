@@ -1,0 +1,2 @@
+import { WorkspaceFrame, DataWorkspace } from '../../features/workspaces/WorkspacePrimitives';
+export default function StaffNotificationsPage() { return <WorkspaceFrame title="Thông báo · Của tôi" description="Công việc cá nhân · thao tác nhanh"><DataWorkspace module="notifications" columns={[{ "key": "message", "label": "Nội dung" }, { "key": "severity", "label": "Mức độ" }, { "key": "status", "label": "Trạng thái" }, { "key": "created_at", "label": "Thời điểm" }]} exportable={false}/></WorkspaceFrame>; }

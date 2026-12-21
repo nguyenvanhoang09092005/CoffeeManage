@@ -31,7 +31,9 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:lhci": "lhci autorun",
-    "ci": "node scripts/ci.mjs"
+    "ci": "node scripts/ci.mjs",
+    "test:role-ui": "node scripts/test-role-ui.mjs",
+    "check:role-chunks": "node scripts/check-role-chunks.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",

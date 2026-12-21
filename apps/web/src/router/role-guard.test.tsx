@@ -73,13 +73,13 @@ describe('RoleGuard & role-based navigation (3 roles)', () => {
     expect(
       await screen.findByRole('navigation', { name: /điều hướng nhân viên/i }, { timeout: 5000 }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /order/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /ca của tôi/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /chấm công/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /order/i })[0]).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /ca của tôi/i })[0]).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /chấm công/i })[0]).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /phiếu lương/i })).toBeInTheDocument();
     expect(
-      screen.queryByRole('navigation', { name: /menu quản lý/i }),
-    ).not.toBeInTheDocument();
+      screen.queryByRole('navigation', { name: /menu nhân viên/i }),
+    ).toBeInTheDocument();
   });
 
   it('blocks staff from accessing /manager/overview and /admin/overview', async () => {

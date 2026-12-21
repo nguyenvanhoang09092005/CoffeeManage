@@ -20,6 +20,14 @@ const DEV_USER_SPECS = [
   { email: 'manager.dev@cafe.local', role: 'manager', fullName: 'Quản lý (Dev)' },
   { email: 'staff.dev@cafe.local', role: 'staff', fullName: 'Nhân viên (Dev)' },
 ];
+export const ROLE_DEV_USER_SPECS = [
+ {email:'admin.roles@cafe.local',role:'admin',fullName:'Quản trị (Role QA)',position:'standard'},
+ {email:'manager.roles@cafe.local',role:'manager',fullName:'Quản lý (Role QA)',position:'standard'},
+ {email:'staff.roles@cafe.local',role:'staff',fullName:'Phục vụ (Role QA)',position:'standard'},
+ {email:'barista.roles@cafe.local',role:'staff',fullName:'Pha chế (Role QA)',position:'barista'},
+ {email:'cashier.roles@cafe.local',role:'staff',fullName:'Thu ngân (Role QA)',position:'cashier'},
+];
+
 
 export function assertLocalDevEnvironment(env = process.env) {
   const appEnv = (env?.APP_ENV ?? '').trim().toLowerCase();
@@ -89,7 +97,7 @@ export async function seedDevUsers(supabase, options = {}) {
   const seededUsers = [];
 
   try {
-    for (const spec of DEV_USER_SPECS) {
+    for (const spec of (env.ROLE_WORKSPACE_SEED === '1' ? ROLE_DEV_USER_SPECS : DEV_USER_SPECS)) {
       const password = generateStrongRandomPassword(20);
       const { data: createdAuth, error: authError } = await supabase.auth.admin.createUser({
         email: spec.email,
@@ -112,6 +120,7 @@ export async function seedDevUsers(supabase, options = {}) {
         branch_id: branch.id,
         role: spec.role,
         full_name: spec.fullName,
+        ...(spec.position ? {permission_template:spec.position} : {}),
         is_active: true,
       });
 

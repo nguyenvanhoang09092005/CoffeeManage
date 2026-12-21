@@ -1,0 +1,3 @@
+import { Link } from 'react-router';
+import { WorkspaceFrame, DataWorkspace } from '../../features/workspaces/WorkspacePrimitives';
+export default function AdminAttendancePage() { return <WorkspaceFrame title="Chấm công · Hệ thống" description="Quản trị và kiểm soát toàn hệ thống"><Link className="inline-flex min-h-11 items-center underline" to="/admin/branches">Cấu hình GPS và thông tin chi nhánh</Link><DataWorkspace module="attendance" columns={[{ "key": "work_date", "label": "Ngày công" }, { "key": "user_id", "label": "Nhân viên" }, { "key": "worked_minutes", "label": "Phút công" }, { "key": "status", "label": "Trạng thái" }]} exportable={true}/></WorkspaceFrame>; }

@@ -64,10 +64,10 @@ const STATUS_LABELS: Record<AccountStatus, string> = {
 };
 
 const PERMISSION_TEMPLATES: Array<{ value: PermissionTemplate; label: string }> = [
-  { value: 'standard', label: 'Mặc định (nhân viên đầy đủ)' },
+  { value: 'standard', label: 'Phục vụ (Order)' },
   { value: 'cashier', label: 'Thu ngân (Order + Thu ngân)' },
   { value: 'barista', label: 'Pha chế (Order + KDS)' },
-  { value: 'shift_lead', label: 'Trưởng ca (POS + Xem kho)' },
+  { value: 'shift_lead', label: 'Trưởng ca (Order + Xem kho)' },
 ];
 
 const PAGE_SIZE = 20;

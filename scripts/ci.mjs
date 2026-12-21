@@ -12,6 +12,7 @@ const STEPS = [
   ['run', 'check:secrets'],
   ['run', 'build'],
   ['run', 'check:bundle'],
+  ['run', 'check:role-chunks'],
 ];
 
 export function resolveNpmInvocation(

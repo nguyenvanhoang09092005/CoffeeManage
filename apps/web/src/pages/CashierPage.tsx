@@ -1,3 +1,4 @@
+import { useWakeLock } from '../features/workspaces/use-wake-lock';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CheckCircle2, Lock, Printer, QrCode, RotateCcw, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -46,6 +47,7 @@ const DEFAULT_VIETQR_BANK_BIN = '970415';
 const DEFAULT_VIETQR_ACCOUNT = '113366668888';
 
 export default function CashierPage() {
+  useWakeLock();
   const { state } = useAuth();
   const { client, invoiceProvider } = useOperations();
   const queryClient = useQueryClient();
@@ -170,6 +172,7 @@ export default function CashierPage() {
 
   const payMutation = useMutation({
     mutationFn: async (order: OrderRecord) => {
+      if (!navigator.onLine) throw new Error('Cần kết nối mạng để thanh toán.');
       if (paymentMethod === 'cash') {
         if (!activeShift) {
           throw new Error('Chưa mở ca két. Vui lòng mở ca két trước khi thu tiền mặt.');

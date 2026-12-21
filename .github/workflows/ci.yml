@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/role-separation]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -57,6 +57,9 @@ jobs:
           # gitleaks CLI runs in the dedicated `gitleaks` job below
           SKIP_GITLEAKS: "1"
         run: npm run ci
+
+      - name: Verify responsive role workspaces
+        run: npm run test:role-ui
 
       - name: Verify backup & restore on temporary DB
         env:

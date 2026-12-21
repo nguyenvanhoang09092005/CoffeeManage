@@ -7,7 +7,7 @@ export function getHomePathForRole(role: AppRole): string {
     case 'manager':
       return '/manager/overview';
     case 'staff':
-      return '/staff/order';
+      return '/staff/overview';
   }
 }
 

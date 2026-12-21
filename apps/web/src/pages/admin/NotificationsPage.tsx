@@ -1,0 +1,2 @@
+import { WorkspaceFrame, DataWorkspace } from '../../features/workspaces/WorkspacePrimitives';
+export default function AdminNotificationsPage() { return <WorkspaceFrame title="Thông báo · Hệ thống" description="Quản trị và kiểm soát toàn hệ thống"><DataWorkspace module="notifications" columns={[{ "key": "message", "label": "Nội dung" }, { "key": "severity", "label": "Mức độ" }, { "key": "status", "label": "Trạng thái" }, { "key": "created_at", "label": "Thời điểm" }]} exportable={true}/></WorkspaceFrame>; }

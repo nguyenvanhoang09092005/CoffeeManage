@@ -83,6 +83,7 @@ function mapOrder(row: Record<string, unknown>, items: OrderItemRecord[] = []): 
     tableLabel: row.table_label ? String(row.table_label) : null,
     tableId: row.table_id ? String(row.table_id) : null,
     status: String(row.status) as OrderStatus,
+    priority: Number(row.priority ?? 0),
     version: typeof row.version === 'number' ? row.version : Number(row.version ?? 1),
     createdBy: String(row.created_by ?? ''),
     totalVnd: Number(row.total_vnd ?? 0),
@@ -175,11 +176,12 @@ export function createSupabaseOperationsClient(
   client: SupabaseClient,
   apiUrl: string,
 ): OperationsClient {
+  const broadcasts = new Map<string, {channel:ReturnType<SupabaseClient['channel']>;listeners:Set<(event:BranchBroadcastEvent)=>void>} >();
   async function loadOrderWithItems(orderId: string): Promise<OrderRecord | null> {
     const { data, error } = await client
       .from('orders')
       .select(
-        'id, client_key, branch_id, table_id, table_label, status, version, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
+        'id, client_key, branch_id, table_id, table_label, status, version, priority, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
       )
       .eq('id', orderId)
       .maybeSingle();
@@ -478,7 +480,7 @@ export function createSupabaseOperationsClient(
         .select(
           kds
             ? 'id,branch_id,table_id,table_label,status,version,total_vnd,created_at,updated_at,order_items(id,order_id,menu_item_id,qty,unit_price_vnd,note,status,cancel_reason,replaced_by_item_id,menu_items(name))'
-            : 'id, client_key, branch_id, table_id, table_label, status, version, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
+            : 'id, client_key, branch_id, table_id, table_label, status, version, priority, created_by, total_vnd, void_reason, voided_by, voided_at, created_at, updated_at, order_items(id, order_id, menu_item_id, qty, unit_price_vnd, note, status, cancel_reason, replaced_by_item_id, menu_items(name))',
         )
         .eq('branch_id', branchId)
         .order('created_at', { ascending: false })
@@ -531,40 +533,31 @@ export function createSupabaseOperationsClient(
       };
     },
 
-    subscribeBranchBroadcast(
-      branchId: string,
-      onEvent: (event: BranchBroadcastEvent) => void,
-    ) {
-      const channel = client
-        .channel(`pos-broadcast:${branchId}`, {
-          config: { broadcast: { self: false } },
-        })
-        .on('broadcast', { event: 'pos_event' }, (msg: { payload?: unknown }) => {
-          const payload = msg?.payload as BranchBroadcastEvent | undefined;
-          if (payload && typeof payload.type === 'string') {
-            onEvent(payload);
-          }
-        })
-        .subscribe();
-
-      return () => {
-        void client.removeChannel(channel);
+    subscribeBranchBroadcast(branchId, onEvent) {
+      let entry = broadcasts.get(branchId);
+      if (!entry) {
+        const listeners = new Set<(event:BranchBroadcastEvent)=>void>();
+        const channel = client.channel(`pos-broadcast:${branchId}`,{config:{private:true,broadcast:{self:false}}})
+          .on('broadcast',{event:'pos_event'},(msg:{payload?:unknown})=>{
+            const event=msg.payload as BranchBroadcastEvent|undefined;
+            if(event?.branchId===branchId && typeof event.type==='string')for(const listener of listeners)listener(event);
+          });
+        entry={channel,listeners};broadcasts.set(branchId,entry);channel.subscribe();
+      }
+      entry.listeners.add(onEvent);
+      return ()=>{
+        entry.listeners.delete(onEvent);
+        if(entry.listeners.size===0 && broadcasts.get(branchId)===entry){broadcasts.delete(branchId);void client.removeChannel(entry.channel);}
       };
     },
 
-    async broadcastBranchEvent(branchId: string, event: BranchBroadcastEvent) {
-      const channel = client.channel(`pos-broadcast:${branchId}`);
-      try {
-        await channel.send({
-          type: 'broadcast',
-          event: 'pos_event',
-          payload: event,
-        });
-      } catch {
-        // Non-fatal: DB is source of truth; fallback refresh still syncs
-      } finally {
-        void client.removeChannel(channel);
-      }
+    async broadcastBranchEvent(branchId,event) {
+      if(event.branchId!==branchId)return;
+      const shared=broadcasts.get(branchId);
+      const channel=shared?.channel ?? client.channel(`pos-broadcast:${branchId}`,{config:{private:true}});
+      try{await channel.send({type:'broadcast',event:'pos_event',payload:event});}
+      catch{/* DB version and fallback refresh remain authoritative. */}
+      finally{if(!shared)void client.removeChannel(channel);}
     },
 
     async advanceOrder(orderId: string, to: OrderStatus, reason?: string) {

@@ -1,3 +1,4 @@
+import { getOrCreateLocalDeviceId, getDefaultDeviceLabel } from '../features/attendance/device-id';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   AppRole,
@@ -35,9 +36,11 @@ export function createSharedSupabaseClient(
 }
 
 export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient {
+  let registeredSessionId: string | null = null;
   let inFlightEnroll: Promise<TotpEnrollmentResult> | null = null;
 
   return {
+    async recordDeniedAccess(path) { await client.rpc('record_role_denial', {p_path:path}); },
     async getSession() {
       const { data, error } = await client.auth.getSession();
       if (error || !data.session?.user?.id) {
@@ -50,7 +53,7 @@ export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient
       const {
         data: { subscription },
       } = client.auth.onAuthStateChange((event, session) => {
-        cb(event, session?.user?.id ? { userId: session.user.id } : null);
+        queueMicrotask(() => cb(event, session?.user?.id ? { userId: session.user.id } : null));
       });
       return () => {
         subscription.unsubscribe();
@@ -71,10 +74,22 @@ export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient
     },
 
     async signOut() {
-      await client.auth.signOut();
+      if(registeredSessionId)await client.rpc('revoke_login_session',{p_session_id:registeredSessionId}).then(()=>undefined,()=>undefined);
+      registeredSessionId=null;
+      await client.auth.signOut({scope:'local'});
     },
 
     async loadProfile(userId: string): Promise<AuthProfile | null> {
+      const session = await client.auth.getSession();
+      if (session.data.session) {
+        const registered = await client.rpc('touch_login_session', {p_device_id:getOrCreateLocalDeviceId(), p_device_name:getDefaultDeviceLabel()});
+        if (registered.data?.session_id) registeredSessionId=registered.data.session_id;
+        if (registered.error) { if (registered.error.code === '42501') return null; throw new Error('Không thể kiểm tra phiên.'); }
+      }
+      const context = await client.rpc('get_my_role_context');
+      if (context.error) { if (context.error.code === '42501' || context.error.code === 'PGRST301') return null; throw new Error('Không thể kiểm tra quyền.'); }
+      if (!context.data) return null;
+
       // Auto-reactivate expired suspension if RPC is available
       await client.rpc('sync_my_suspension_status').then(
         () => undefined,
@@ -111,6 +126,8 @@ export function createAuthClientFromSupabase(client: SupabaseClient): AuthClient
         fullName: String(data.full_name ?? ''),
         isActive: Boolean(data.is_active),
         mustChangePassword: Boolean(data.must_change_password),
+        permissionTemplate: context.data.permission_template,
+        kioskPath: context.data.kiosk_path ?? null,
       };
     },
 

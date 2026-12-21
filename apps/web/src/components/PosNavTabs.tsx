@@ -20,7 +20,7 @@ export function PosNavTabs() {
       aria-label="Màn hình bán hàng"
       className="no-print flex gap-2 overflow-x-auto pb-1"
     >
-      {POS_TABS.map((tab) => {
+      {POS_TABS.filter(tab => tab.to !== '/staff/kds' || state.profile?.permissionTemplate === 'barista').filter(tab => tab.to !== '/staff/cashier' || state.profile?.permissionTemplate === 'cashier').map((tab) => {
         const Icon = tab.icon;
         if (tab.requiresKds && !kdsEnabled) {
           return (

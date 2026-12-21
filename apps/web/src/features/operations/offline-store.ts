@@ -71,9 +71,9 @@ export function createMemoryOfflineStore(): OfflineStore {
   };
 }
 
-function openOfflineDb(): Promise<IDBDatabase> {
+function openOfflineDb(databaseName: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(databaseName, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_MENU)) {
@@ -95,7 +95,7 @@ function idbRequest<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
-export function createIndexedDbOfflineStore(): OfflineStore {
+export function createIndexedDbOfflineStore(ownerId = 'legacy'): OfflineStore {
   const fallback = createMemoryOfflineStore();
   if (typeof indexedDB === 'undefined') {
     return fallback;
@@ -106,7 +106,7 @@ export function createIndexedDbOfflineStore(): OfflineStore {
     mode: IDBTransactionMode,
     run: (store: IDBObjectStore) => Promise<T>,
   ): Promise<T> {
-    const db = await openOfflineDb();
+    const db = await openOfflineDb(`${DB_NAME}:${ownerId}`);
     try {
       const tx = db.transaction(storeName, mode);
       const store = tx.objectStore(storeName);

@@ -152,7 +152,7 @@ describe('check-bundle per-route budget calculation', () => {
   it('exposes the documented budget constants', () => {
     expect(MAX_INITIAL_JS_GZIP_BYTES).toBe(200 * KB);
     expect(MAX_ROUTE_GZIP_BYTES).toBe(260 * KB);
-    expect(MAX_TOTAL_GZIP_BYTES).toBe(345 * KB);
+    expect(MAX_TOTAL_GZIP_BYTES).toBe(400 * KB);
   });
 
   it('keeps initial 200KB and each route 260KB with a 345KB whole-app budget', () => {

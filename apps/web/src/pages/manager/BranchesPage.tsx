@@ -1,0 +1,2 @@
+import { WorkspaceFrame, DataWorkspace } from '../../features/workspaces/WorkspacePrimitives';
+export default function ManagerBranchesPage() { return <WorkspaceFrame title="Chi nhánh · Chi nhánh" description="Điều hành và duyệt trong chi nhánh"><DataWorkspace module="branches" columns={[{ "key": "name", "label": "Tên chi nhánh" }, { "key": "address", "label": "Địa chỉ" }, { "key": "geofence_m", "label": "Phạm vi GPS (m)" }, { "key": "kds_enabled", "label": "KDS" }]} exportable={false}/></WorkspaceFrame>; }

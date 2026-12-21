@@ -1,3 +1,4 @@
+import { useWakeLock } from '../features/workspaces/use-wake-lock';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Bell, BellOff, CheckCircle2, Flame, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -68,6 +69,8 @@ function getNextKdsAction(status: OrderStatus): { to: OrderStatus; label: string
 function sortKdsOrders(orders: OrderRecord[]): OrderRecord[] {
   const rank: Record<string, number> = { sent: 0, preparing: 1, ready: 2 };
   return [...orders].sort((a, b) => {
+    const priority = (b.priority ?? 0) - (a.priority ?? 0);
+    if (priority !== 0) return priority;
     const rDiff = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
     if (rDiff !== 0) return rDiff;
     return b.createdAt.localeCompare(a.createdAt);
@@ -75,6 +78,7 @@ function sortKdsOrders(orders: OrderRecord[]): OrderRecord[] {
 }
 
 export default function KdsPage() {
+  useWakeLock();
   const { state } = useAuth();
   const { client } = useOperations();
   const queryClient = useQueryClient();

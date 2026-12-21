@@ -1,0 +1,2 @@
+import { WorkspaceFrame, DataWorkspace } from '../../features/workspaces/WorkspacePrimitives';
+export default function StaffUsersPage() { return <WorkspaceFrame title="Nhân sự · Của tôi" description="Công việc cá nhân · thao tác nhanh"><DataWorkspace module="users" columns={[{ "key": "full_name", "label": "Họ tên" }, { "key": "role", "label": "Vai trò" }, { "key": "job_title", "label": "Vị trí" }, { "key": "permission_template", "label": "Mẫu quyền" }]} exportable={false}/></WorkspaceFrame>; }

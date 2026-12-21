@@ -978,7 +978,7 @@ describe('ReportsDashboardPage edge cases (B, C, D)', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/admin/overview?preset=today&compare=none']}>
+      <MemoryRouter initialEntries={['/admin/reports?preset=today&compare=none']}>
         <AppShellRouter
           appEnv="development"
           authClient={makeAuthClient(ADMIN_PROFILE)}
@@ -1035,7 +1035,7 @@ describe('ReportsDashboardPage edge cases (B, C, D)', () => {
 
     for (const c of cases) {
       const { unmount } = render(
-        <MemoryRouter initialEntries={['/admin/overview?preset=7d&compare=none']}>
+        <MemoryRouter initialEntries={['/admin/reports?preset=7d&compare=none']}>
           <AppShellRouter
             appEnv="development"
             authClient={makeAuthClient(ADMIN_PROFILE)}
@@ -1074,7 +1074,7 @@ describe('ReportsDashboardPage edge cases (B, C, D)', () => {
     });
 
     const { container } = render(
-      <MemoryRouter initialEntries={['/admin/overview?preset=7d&compare=none']}>
+      <MemoryRouter initialEntries={['/admin/reports?preset=7d&compare=none']}>
         <AppShellRouter
           appEnv="development"
           authClient={makeAuthClient(ADMIN_PROFILE)}

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/auth-context';
@@ -13,8 +14,19 @@ export interface RoleGuardProps {
 }
 
 export function RoleGuard({ allowedRoles }: RoleGuardProps) {
-  const { state } = useAuth();
+  const { state, recordDeniedAccess } = useAuth();
   const location = useLocation();
+
+  const auditKey = useRef('');
+  const wrongPosition = state.profile?.role === 'staff' && ((location.pathname === '/staff/kds' && state.profile.permissionTemplate !== 'barista') || (location.pathname === '/staff/cashier' && state.profile.permissionTemplate !== 'cashier'));
+  const denied = state.status === 'authenticated' && !!state.profile && ((!!allowedRoles && !allowedRoles.includes(state.profile.role)) || wrongPosition);
+  useEffect(() => {
+    const key = `${state.profile?.id}:${location.pathname}`;
+    if (denied && auditKey.current !== key) {
+      auditKey.current = key;
+      void recordDeniedAccess(location.pathname).catch(() => undefined);
+    }
+  }, [denied, location.pathname, recordDeniedAccess, state.profile?.id]);
 
   if (state.status === 'loading') {
     return (
@@ -37,11 +49,11 @@ export function RoleGuard({ allowedRoles }: RoleGuardProps) {
     return <Navigate to="/login" replace />;
   }
 
-  if (profile.mustChangePassword && location.pathname !== '/account') {
-    return <Navigate to="/account?force_password_change=1" replace />;
+  if (profile.mustChangePassword && !location.pathname.endsWith('/account') && location.pathname !== '/account') {
+    return <Navigate to={`/${profile.role}/account?force_password_change=1`} replace />;
   }
 
-  if (allowedRoles && !allowedRoles.includes(profile.role)) {
+  if ((allowedRoles && !allowedRoles.includes(profile.role)) || wrongPosition) {
     const homePath = getHomePathForRole(profile.role);
     return (
       <main className="flex min-h-dvh items-center justify-center bg-background px-4">
@@ -71,5 +83,8 @@ export function RoleGuard({ allowedRoles }: RoleGuardProps) {
     );
   }
 
+  if (profile.kioskPath && location.pathname !== profile.kioskPath && !location.pathname.endsWith('/account')) {
+    return <Navigate to={profile.kioskPath} replace />;
+  }
   return <Outlet />;
 }

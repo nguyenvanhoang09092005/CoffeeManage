@@ -1,0 +1,5 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createWorkspaceClient } from './workspace-client';
+it('validates sensitive workspace actions before calling RPC', async () => { const rpc = vi.fn(async () => ({ error: null })); const client = createWorkspaceClient({ rpc } as unknown as SupabaseClient); await expect(client.action('set_login_device_limit', { p_limit: 0 })).rejects.toThrow(); await expect(client.action('unknown', {})).rejects.toThrow(); expect(rpc).not.toHaveBeenCalled(); await client.action('set_login_device_limit', { p_limit: 3 }); expect(rpc).toHaveBeenCalledWith('set_login_device_limit', { p_limit: 3 }); });
+describe('workspace data errors', () => { it('does not return an empty successful result when RLS/RPC denies the request', async () => { const client = createWorkspaceClient({ rpc: async () => ({ data: null, error: { code: '42501' } }) } as unknown as SupabaseClient); await expect(client.load('users')).rejects.toThrow(); }); });

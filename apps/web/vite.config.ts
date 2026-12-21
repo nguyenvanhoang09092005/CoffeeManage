@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
           start_url: '/',
           scope: '/',
           display: 'standalone',
-          orientation: 'portrait-primary',
+          orientation: 'any',
           theme_color: '#1C1917',
           background_color: '#FAFAF9',
           icons: [
@@ -54,6 +54,8 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // Precache app shell + CacheFirst for public Cloudinary menu images
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          // Route chunks load on demand; Staff installations do not precache management screens.
+          globIgnores: ['**/feature-admin*.js', '**/feature-reports*.js', '**/feature-menu*.js', '**/feature-inventory*.js', '**/feature-scheduling*.js', '**/feature-attendance*.js', '**/admin-*.js', '**/manager-*.js'],
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/auth\//, /^\/rest\//],
@@ -122,6 +124,13 @@ export default defineConfig(({ mode }) => {
               if (norm.includes('lucide-react')) return 'vendor-icons';
               return undefined;
             }
+            if (norm.includes('/src/features/attendance/device-id')) return 'app-core';
+            if (norm.includes('/src/router/role-routes')) return 'app-core';
+            if (norm.includes('/src/features/workspaces/workspace-client')) return 'app-core';
+            if (norm.includes('/src/features/workspaces/WorkspacePrimitives')) return 'workspace-shared';
+            if (norm.includes('/src/features/workspaces/SessionList')) return 'session-controls';
+            const rolePage = /\/src\/pages\/(staff|manager|admin)\/([^/]+)\.tsx$/.exec(norm);
+            if (rolePage) return `${rolePage[1]}-${rolePage[2]!.toLowerCase()}`;
             if (norm.includes('/src/realtime/') || norm.includes('/src/layouts/')) {
               return 'AuthenticatedShell';
             }
@@ -132,10 +141,6 @@ export default defineConfig(({ mode }) => {
               norm.includes('/src/components/PwaRegistration') ||
               norm.includes('-context.tsx') ||
               norm.includes('supabase-operations-client') ||
-              norm.includes('supabase-attendance-client') ||
-              norm.includes('supabase-scheduling-client') ||
-              norm.includes('supabase-inventory-client') ||
-              norm.includes('supabase-privacy-client') ||
               norm.includes('/src/features/admin-users/') ||
               norm.includes('/src/features/operations/offline-store') ||
               norm.includes('/src/features/operations/invoice-provider') ||
@@ -143,10 +148,13 @@ export default defineConfig(({ mode }) => {
             ) {
               return 'app-core';
             }
-            if (norm.includes('/src/pages/AdminPayrollPage') || norm.includes('/src/pages/StaffPayslipsPage')) return 'feature-admin-payroll';
-            if (norm.includes('/src/pages/AdminUsersPage') || norm.includes('/src/components/admin/')) return 'feature-admin-users';
+            if (norm.includes('/src/features/inventory/inventory-rules') || norm.includes('/src/features/inventory/types')) return 'inventory-shared';
+            if (norm.includes('/src/features/scheduling/schedule-rules') || norm.includes('/src/features/scheduling/types')) return 'scheduling-shared';
+            if (norm.includes('/src/pages/AdminPayrollPage')) return 'feature-admin-payroll';
+            if (norm.includes('/src/pages/StaffPayslipsPage')) return 'staff-payslip-form';
+            if (norm.includes('/src/pages/AdminUsersPage')) return 'feature-admin-users';
+            if (norm.includes('/src/components/admin/')) return 'admin-user-controls';
             if (
-              norm.includes('/src/pages/PrivacyPage') ||
               norm.includes('/src/pages/AdminPrivacyPage') ||
               norm.includes('/src/pages/AdminBranchesPage') ||
               norm.includes('/src/pages/AdminSettingsPage') ||
@@ -164,10 +172,11 @@ export default defineConfig(({ mode }) => {
             ) {
               return 'feature-reports';
             }
+            if (norm.includes('/src/pages/AccountPage')) return 'account-security-form';
+            if (norm.includes('/src/pages/PrivacyPage')) return 'staff-privacy-form';
+            if (norm.includes('/src/pages/LoginPage')) return 'login';
             if (
-              norm.includes('/src/pages/LoginPage') ||
               norm.includes('/src/pages/MfaPage') ||
-              norm.includes('/src/pages/AccountPage') ||
               norm.includes('/src/pages/InstallPwaPage') ||
               norm.includes('/src/pages/AuthConfirmPage')
             ) {
@@ -175,22 +184,21 @@ export default defineConfig(({ mode }) => {
             }
             if (
               norm.includes('/src/pages/InventoryPage') ||
-              norm.includes('/src/features/inventory/inventory-rules') ||
-              norm.includes('/src/features/inventory/types')
+              false
             ) {
               return 'feature-inventory';
             }
             if (
               norm.includes('/src/pages/ManagerSchedulePage') ||
-              norm.includes('/src/pages/StaffShiftsPage') ||
-              norm.includes('/src/features/scheduling/schedule-rules') ||
-              norm.includes('/src/features/scheduling/types')
+              false
             ) {
               return 'feature-scheduling';
             }
+            if (norm.includes('/src/pages/StaffShiftsPage')) return 'staff-shifts-form';
+            if (norm.includes('/src/pages/StaffAttendancePage')) return 'staff-attendance-form';
             if (
               norm.includes('/src/pages/ManagerAttendancePage') ||
-              norm.includes('/src/pages/StaffAttendancePage')
+              false
             ) {
               return 'feature-attendance';
             }

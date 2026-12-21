@@ -67,11 +67,11 @@ type ViewMode = 'grid' | 'list';
 
 const PAGE_SIZE = 24;
 
-export default function MenuManagePage() {
+export default function MenuManagePage({branchOverride}:{branchOverride?:string}) {
   const { state } = useAuth();
   const { client } = useOperations();
   const queryClient = useQueryClient();
-  const branchId = state.profile?.branchId ?? '';
+  const branchId = state.profile?.role === 'admin' ? branchOverride ?? state.profile.branchId ?? '' : state.profile?.branchId ?? '';
 
   // Left management panel state
   const [panelOpen, setPanelOpen] = useState(true);

@@ -14,10 +14,11 @@ const MANIFEST_PATH = join(DIST_DIR, '.vite', 'manifest.json');
 //   (enforces .agent/skills/dashboard-charts/SKILL.md §8 for Reports and protects all other routes)
 // Secondary whole-app guardrail:
 // - Whole-app budget includes all lazy routes even though users load one at a time.
-// - FLOORPLAN adds the admin editor and shared table picker; keep 6 KB headroom below the 345 KB cap.
+// - Role separation adds 54 isolated route entries and session/device controls.
+// - Allow 400 KB for the complete application; retain the 200 KB initial and 260 KB route limits.
 export const MAX_INITIAL_JS_GZIP_BYTES = 200 * 1024;
 export const MAX_ROUTE_GZIP_BYTES = 260 * 1024;
-export const MAX_TOTAL_GZIP_BYTES = 345 * 1024;
+export const MAX_TOTAL_GZIP_BYTES = 400 * 1024;
 
 const FORBIDDEN_PATTERNS = [
   /service_role/i,

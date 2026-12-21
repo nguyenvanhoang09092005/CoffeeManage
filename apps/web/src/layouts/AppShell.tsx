@@ -11,12 +11,14 @@ import {
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/auth-context';
+import type { AppRole } from '../auth/types';
+import { rolePath } from '../router/role-routes';
 import { getRoleLabel } from '../auth/role-home';
 import { Badge } from '../components/ui/badge';
 import { cn } from '../lib/utils';
 import { useRealtimeStatus } from '../realtime/RealtimeProvider';
 import type { RealtimeConnectionStatus } from '../realtime/realtime-types';
-import { getDrawerNavForRole, getPrimaryNavForRole, getSidebarNavForRole } from './navigation';
+import { getDrawerNavForRole, getPrimaryNavForRole, getSidebarNavForRole, filterPositionNav } from './navigation';
 
 const ROUTE_INTENT_EVENT = 'coffeemanage:route-intent';
 const SIDEBAR_COLLAPSED_KEY = 'coffeemanage.sidebar.collapsed';
@@ -54,9 +56,11 @@ const RT_STATUS_META: Record<RealtimeConnectionStatus, readonly [string, string]
 
 export interface AppShellProps {
   appEnv: string;
+  area?: AppRole;
+  title?: string;
 }
 
-export function AppShell({ appEnv }: AppShellProps) {
+export function AppShell({ appEnv, area, title }: AppShellProps) {
   const { state } = useAuth();
   const location = useLocation();
   const realtimeStatus = useRealtimeStatus();
@@ -79,10 +83,12 @@ export function AppShell({ appEnv }: AppShellProps) {
   }
 
   const isManagement = profile.role === 'admin' || profile.role === 'manager';
-  const showDesktopSidebar = isManagement && !sidebarHidden;
+  const showDesktopSidebar = !sidebarHidden;
+  const accountPath = rolePath(profile.role, 'account');
+  if (area && area !== profile.role) return null;
   const bottomTabs = getPrimaryNavForRole(profile.role);
-  const sidebarItems = getSidebarNavForRole(profile.role);
-  const drawerItems = getDrawerNavForRole(profile.role);
+  const sidebarItems = filterPositionNav(getSidebarNavForRole(profile.role), profile.role, profile.permissionTemplate);
+  const drawerItems = filterPositionNav(getDrawerNavForRole(profile.role), profile.role, profile.permissionTemplate);
 
   const prefetchOnIntent = (to: string) => {
     requestRoutePrefetch(to);
@@ -103,7 +109,7 @@ export function AppShell({ appEnv }: AppShellProps) {
           aria-label="Thanh điều hướng bên"
           className={cn(
             'no-print hidden border-r border-border bg-card transition-[width] duration-150 md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col',
-            sidebarCollapsed ? 'md:w-16' : 'md:w-60',
+            sidebarCollapsed ? 'md:w-16' : 'md:w-16 lg:w-60',
           )}
         >
           <div
@@ -113,7 +119,7 @@ export function AppShell({ appEnv }: AppShellProps) {
             )}
           >
             {!sidebarCollapsed ? (
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="hidden min-w-0 items-center gap-2.5 lg:flex">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-on-primary">
                   <Coffee className="h-4 w-4" aria-hidden="true" />
                 </div>
@@ -131,7 +137,7 @@ export function AppShell({ appEnv }: AppShellProps) {
               aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
               aria-expanded={!sidebarCollapsed}
               title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -142,7 +148,7 @@ export function AppShell({ appEnv }: AppShellProps) {
           </div>
 
           <nav
-            aria-label="Menu quản lý"
+            aria-label={profile.role === 'staff' ? 'Menu nhân viên' : 'Menu quản lý'}
             className="flex flex-1 flex-col gap-1 overflow-y-auto p-2"
           >
             {sidebarItems.map((item) => {
@@ -151,14 +157,14 @@ export function AppShell({ appEnv }: AppShellProps) {
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  title={sidebarCollapsed ? item.label : undefined}
-                  aria-label={sidebarCollapsed ? item.label : undefined}
+                  title={item.label}
+                  aria-label={`Mở ${item.label}`}
                   onMouseEnter={() => prefetchOnIntent(item.to)}
                   onFocus={() => prefetchOnIntent(item.to)}
                   onTouchStart={() => prefetchOnIntent(item.to)}
                   className={({ isActive }) =>
                     cn(
-                      'flex min-h-10 items-center rounded-lg text-sm font-medium transition-colors duration-150',
+                      'flex min-h-11 items-center rounded-lg text-sm font-medium transition-colors duration-150',
                       sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3',
                       isActive
                         ? 'bg-primary text-on-primary'
@@ -167,7 +173,7 @@ export function AppShell({ appEnv }: AppShellProps) {
                   }
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
+                  {!sidebarCollapsed ? <span className="hidden truncate lg:inline">{item.label}</span> : null}
                 </NavLink>
               );
             })}
@@ -175,15 +181,15 @@ export function AppShell({ appEnv }: AppShellProps) {
 
           <div className="border-t border-border p-2">
             <NavLink
-              to="/account"
+              to={accountPath}
               title={sidebarCollapsed ? profile.fullName || 'Tài khoản' : undefined}
               aria-label={sidebarCollapsed ? profile.fullName || 'Tài khoản' : undefined}
-              onMouseEnter={() => prefetchOnIntent('/account')}
-              onFocus={() => prefetchOnIntent('/account')}
-              onTouchStart={() => prefetchOnIntent('/account')}
+              onMouseEnter={() => prefetchOnIntent(accountPath)}
+              onFocus={() => prefetchOnIntent(accountPath)}
+              onTouchStart={() => prefetchOnIntent(accountPath)}
               className={({ isActive }) =>
                 cn(
-                  'flex min-h-10 items-center rounded-lg text-sm font-medium transition-colors duration-150',
+                  'flex min-h-11 items-center rounded-lg text-sm font-medium transition-colors duration-150',
                   sidebarCollapsed ? 'justify-center px-0' : 'gap-3 px-3',
                   isActive
                     ? 'bg-primary text-on-primary'
@@ -220,9 +226,9 @@ export function AppShell({ appEnv }: AppShellProps) {
               )}
             </button>
             <span className="truncate text-base font-bold text-foreground">
-              Quản lý Quán Cà Phê
+              {title ?? 'Quản lý Quán Cà Phê'}
             </span>
-            <Badge variant="outline" className="hidden sm:inline-flex">
+            <Badge variant="outline" className="inline-flex">
               {getRoleLabel(profile.role)}
             </Badge>
             {appEnv !== 'production' ? (
@@ -263,11 +269,11 @@ export function AppShell({ appEnv }: AppShellProps) {
             </span>
 
             <NavLink
-              to="/account"
+              to={accountPath}
               aria-label="Tài khoản và bảo mật"
-              onMouseEnter={() => prefetchOnIntent('/account')}
-              onFocus={() => prefetchOnIntent('/account')}
-              onTouchStart={() => prefetchOnIntent('/account')}
+              onMouseEnter={() => prefetchOnIntent(accountPath)}
+              onFocus={() => prefetchOnIntent(accountPath)}
+              onTouchStart={() => prefetchOnIntent(accountPath)}
               className={({ isActive }) =>
                 cn(
                   'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors duration-150',
@@ -302,7 +308,7 @@ export function AppShell({ appEnv }: AppShellProps) {
                   type="button"
                   aria-label="Đóng menu"
                   onClick={() => setDrawerOpen(false)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-muted"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -346,10 +352,10 @@ export function AppShell({ appEnv }: AppShellProps) {
         aria-label={isManagement ? 'Điều hướng nhanh' : 'Điều hướng nhân viên'}
         className={cn(
           'no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]',
-          isManagement ? 'md:hidden' : '',
+          'md:hidden',
         )}
       >
-        <ul className="mx-auto grid max-w-xl grid-cols-4">
+        <ul className="mx-auto grid max-w-xl grid-cols-5">
           {bottomTabs.map((item) => {
             const Icon = item.icon;
             return (
@@ -374,6 +380,7 @@ export function AppShell({ appEnv }: AppShellProps) {
               </li>
             );
           })}
+          <li><button type="button" onClick={() => setDrawerOpen(true)} className="flex min-h-14 w-full flex-col items-center justify-center gap-1 text-xs"><Menu className="h-5 w-5" aria-hidden="true" />Thêm</button></li>
         </ul>
       </nav>
     </div>

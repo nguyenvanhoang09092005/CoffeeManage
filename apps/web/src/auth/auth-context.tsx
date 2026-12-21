@@ -33,6 +33,7 @@ export interface AuthContextValue {
   enrollTotp(): Promise<TotpEnrollmentResult>;
   verifyTotp(factorId: string, code: string): Promise<ActionResult>;
   changePassword(newPassword: string, confirmPassword: string): Promise<ActionResult>;
+  recordDeniedAccess(path: string): Promise<void>;
   clearSessionExpiredMessage(): void;
 }
 
@@ -52,12 +53,15 @@ export interface AuthProviderProps {
 
 export function AuthProvider({ client, children }: AuthProviderProps) {
   const [state, setState] = useState<AuthState>(INITIAL_STATE);
+  const hydrationEpoch = useRef(0);
   const hadActiveSessionRef = useRef(false);
   const explicitSignOutRef = useRef(false);
 
   const hydrateAuthenticatedUser = useCallback(
     async (userId: string): Promise<boolean> => {
+      const epoch = ++hydrationEpoch.current;
       const profile = await client.loadProfile(userId);
+      if (epoch !== hydrationEpoch.current) return false;
       if (!profile || !profile.isActive) {
         explicitSignOutRef.current = true;
         await client.signOut();
@@ -73,6 +77,7 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
       }
 
       const mfaState = await client.getMfaState();
+      if (epoch !== hydrationEpoch.current) return false;
       const resolution = resolveMfaStatus(
         profile.role,
         mfaState.currentLevel,
@@ -145,6 +150,7 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
       if (!active) return;
 
       if (!session || event === 'SIGNED_OUT') {
+        hydrationEpoch.current++;
         const wasLoggedIn = hadActiveSessionRef.current;
         const wasExplicit = explicitSignOutRef.current;
         hadActiveSessionRef.current = false;
@@ -162,7 +168,7 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
       }
 
       if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-        void hydrateAuthenticatedUser(session.userId);
+        void hydrateAuthenticatedUser(session.userId).catch(() => undefined);
       }
     });
 
@@ -170,14 +176,16 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
       if (!active) return;
       void client.getSession().then((session) => {
         if (!active || !session) return;
-        void hydrateAuthenticatedUser(session.userId);
-      });
+        void hydrateAuthenticatedUser(session.userId).catch(() => undefined);
+      }).catch(() => undefined);
     };
     window.addEventListener('coffeemanage:profile-changed', handleProfileChanged);
+    window.addEventListener('online', handleProfileChanged);
 
     return () => {
       active = false;
       window.removeEventListener('coffeemanage:profile-changed', handleProfileChanged);
+      window.removeEventListener('online', handleProfileChanged);
       unsubscribe();
     };
   }, [client, hydrateAuthenticatedUser]);
@@ -199,7 +207,8 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
         return { ok: false, error: mapLoginErrorToPublicMessage(result.error) };
       }
 
-      const hydrated = await hydrateAuthenticatedUser(result.userId);
+      let hydrated = false;
+      try { hydrated = await hydrateAuthenticatedUser(result.userId); } catch { return {ok:false,error:GENERIC_LOGIN_ERROR}; }
       if (!hydrated) {
         return { ok: false, error: GENERIC_LOGIN_ERROR };
       }
@@ -210,6 +219,7 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
   );
 
   const signOut = useCallback(async () => {
+    hydrationEpoch.current++;
     explicitSignOutRef.current = true;
     hadActiveSessionRef.current = false;
     await client.signOut();
@@ -292,9 +302,12 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
     setState((prev) => ({ ...prev, sessionExpiredMessage: null }));
   }, []);
 
+  const recordDeniedAccess = useCallback(async (path: string) => { await client.recordDeniedAccess?.(path); }, [client]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       state,
+      recordDeniedAccess,
       signIn,
       signOut,
       enrollTotp,
@@ -304,6 +317,7 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
     }),
     [
       state,
+      recordDeniedAccess,
       signIn,
       signOut,
       enrollTotp,

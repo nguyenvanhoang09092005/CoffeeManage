@@ -1,3 +1,4 @@
+import { useAuth } from '../../auth/auth-context';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { MockInvoiceProvider, type InvoiceProvider } from './invoice-provider';
 import { createIndexedDbOfflineStore, type OfflineStore } from './offline-store';
@@ -53,7 +54,9 @@ export function OperationsProvider({
   children,
 }: OperationsProviderProps) {
   const fallbackClient = useMemo(() => createFallbackOperationsClient(), []);
-  const defaultStore = useMemo(() => createIndexedDbOfflineStore(), []);
+  const {state} = useAuth();
+  const ownerId = state.profile?.id ?? 'anonymous';
+  const defaultStore = useMemo(() => createIndexedDbOfflineStore(ownerId), [ownerId]);
   const defaultInvoice = useMemo(() => new MockInvoiceProvider(), []);
 
   const value = useMemo<OperationsContextValue>(

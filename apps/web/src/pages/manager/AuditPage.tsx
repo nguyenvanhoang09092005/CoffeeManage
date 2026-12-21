@@ -1,0 +1,2 @@
+import { WorkspaceFrame, DataWorkspace } from '../../features/workspaces/WorkspacePrimitives';
+export default function ManagerAuditPage() { return <WorkspaceFrame title="Nhật ký hoạt động · Chi nhánh" description="Điều hành và duyệt trong chi nhánh"><DataWorkspace module="audit" columns={[{ "key": "at", "label": "Thời điểm" }, { "key": "action", "label": "Thao tác" }, { "key": "entity", "label": "Dữ liệu" }]} exportable={false}/></WorkspaceFrame>; }

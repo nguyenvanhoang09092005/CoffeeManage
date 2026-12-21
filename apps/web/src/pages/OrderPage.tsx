@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router';
+import { getOrCreateLocalDeviceId } from '../features/attendance/device-id';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Ban,
@@ -92,11 +94,13 @@ function isLikelyNetworkError(err: unknown): boolean {
   );
 }
 
-export default function OrderPage() {
+export default function OrderPage({ embedded = false }: { embedded?: boolean }) {
   const { state } = useAuth();
   const { client, offlineStore } = useOperations();
   const queryClient = useQueryClient();
   const realtimeStatus = useRealtimeStatus();
+  const [routeParams] = useSearchParams();
+  const requestedTableId=routeParams.get('table');
   const branchId = state.profile?.branchId ?? '';
   const isManagerUp = state.profile?.role === 'manager' || state.profile?.role === 'admin';
 
@@ -115,6 +119,22 @@ export default function OrderPage() {
 
   // Edit existing unpaid order state
   const [editingOrder, setEditingOrder] = useState<OrderRecord | null>(null);
+  const editingDeviceId = useMemo(() => getOrCreateLocalDeviceId(), []);
+  const [otherEditor, setOtherEditor] = useState(false);
+  useEffect(() => {
+    setOtherEditor(false);
+    if (!editingOrder || !client.subscribeBranchBroadcast) return;
+    let staleTimer: ReturnType<typeof setTimeout>;
+    const stop = client.subscribeBranchBroadcast(branchId, event => {
+      if (event.type === 'editing_order' && event.branchId === branchId && event.orderId === editingOrder.id && event.deviceId !== editingDeviceId) {
+        setOtherEditor(true);clearTimeout(staleTimer);staleTimer=setTimeout(()=>setOtherEditor(false),25000);
+      }
+    });
+    const announce = () => { void client.broadcastBranchEvent?.(branchId,{type:'editing_order',branchId,orderId:editingOrder.id,deviceId:editingDeviceId}); };
+    announce();const timer=setInterval(announce,10000);
+    return ()=>{stop();clearInterval(timer);clearTimeout(staleTimer);};
+  },[client,branchId,editingOrder,editingDeviceId]);
+
   const [editOps, setEditOps] = useState<EditOrderOperation[]>([]);
   const [editIdempotencyKey, setEditIdempotencyKey] = useState<string>(() => createClientKey());
 
@@ -226,12 +246,13 @@ export default function OrderPage() {
     if (selectedTableId && tables.some((table) => table.id === selectedTableId && !table.isLocked)) return;
     const restoredTable = tables.find((table) => table.name === tableLabel && !table.isLocked);
     const firstFree = tables.find((table) => tableBoard.statusByTableId.get(table.id)?.status === 'free');
-    const initial = restoredTable ?? firstFree ?? tables.find((table) => !table.isLocked);
+    const requestedTable = tables.find(table => table.id === requestedTableId && !table.isLocked);
+    const initial = requestedTable ?? restoredTable ?? firstFree ?? tables.find((table) => !table.isLocked);
     if (initial && !editingOrder && cart.length === 0) {
       setSelectedTableId(initial.id);
       setTableLabel(initial.name);
     }
-  }, [branchId, tableBoard.snapshot, tableBoard.statusByTableId, selectedTableId, tableLabel, editingOrder, cart.length]);
+  }, [branchId, tableBoard.snapshot, tableBoard.statusByTableId, selectedTableId, tableLabel, editingOrder, cart.length, requestedTableId]);
 
   useRealtimeDomain(
     'ops',
@@ -275,7 +296,7 @@ export default function OrderPage() {
   useEffect(() => {
     if (!branchId || draftRestored || allItems.length === 0 || editingOrder) return;
     setDraftRestored(true);
-    const saved = readOrderDraft(branchId);
+    const saved = readOrderDraft(branchId, state.profile?.id);
     if (!saved || saved.lines.length === 0) return;
     const restored: OrderCartLine[] = [];
     for (const line of saved.lines) {
@@ -296,7 +317,7 @@ export default function OrderPage() {
       setSelectedTableId(tableBoard.snapshot?.tables.find((table) => table.name === saved.tableLabel)?.id ?? null);
       setCart(restored);
     }
-  }, [branchId, draftRestored, allItems.length, editingOrder, itemById, tableBoard.snapshot]);
+  }, [branchId, draftRestored, allItems.length, editingOrder, itemById, tableBoard.snapshot, state.profile?.id]);
 
   // Auto-save draft cart in new-order mode
   useEffect(() => {
@@ -310,8 +331,9 @@ export default function OrderPage() {
             savedAt: new Date().toISOString(),
           }
         : null,
+      state.profile?.id,
     );
-  }, [branchId, draftRestored, editingOrder, cart, tableLabel]);
+  }, [branchId, draftRestored, editingOrder, cart, tableLabel, state.profile?.id]);
 
   // Open orders map by tableLabel (latest unpaid order per table)
   const openOrders = useMemo(() => openOrdersQuery.data ?? [], [openOrdersQuery.data]);
@@ -891,7 +913,7 @@ export default function OrderPage() {
         });
         await refreshQueue();
         setCart([]);
-        saveOrderDraft(branchId, null);
+        saveOrderDraft(branchId, null, state.profile?.id);
         setDraftClientKey(createClientKey());
         setMobileDrawerOpen(false);
         setStatusMessage({
@@ -911,7 +933,7 @@ export default function OrderPage() {
 
       setPopularCounts(recordPopularItems(branchId, prevCart.map((l) => l.item.id)));
       setCart([]);
-      saveOrderDraft(branchId, null);
+      saveOrderDraft(branchId, null, state.profile?.id);
       setDraftClientKey(createClientKey());
       if (submitted.id && client.broadcastBranchEvent) {
         void client.broadcastBranchEvent(branchId, {
@@ -946,7 +968,7 @@ export default function OrderPage() {
         });
         await refreshQueue();
         setCart([]);
-        saveOrderDraft(branchId, null);
+        saveOrderDraft(branchId, null, state.profile?.id);
         setDraftClientKey(createClientKey());
         setMobileDrawerOpen(false);
         setStatusMessage({
@@ -1062,7 +1084,7 @@ export default function OrderPage() {
     onExitEditMode: exitEditMode,
     onClearCart: () => {
       setCart([]);
-      saveOrderDraft(branchId, null);
+      saveOrderDraft(branchId, null, state.profile?.id);
     },
     onUpdateQty: handleUpdateLineQty,
     onUpdateNote: handleUpdateLineNote,
@@ -1076,7 +1098,8 @@ export default function OrderPage() {
     <PageContainer size="full" className="pb-28 lg:pb-6">
       {/* Top navigation & live connection status */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <PosNavTabs />
+        {embedded ? null : <PosNavTabs />}
+        {otherEditor ? <Alert>Đơn đang được sửa trên thiết bị khác. Kiểm tra phiên bản mới trước khi lưu.</Alert> : null}
         <div className="flex flex-wrap items-center gap-2">
           {isManagerUp && client.setBranchKdsEnabled ? (
             <Button

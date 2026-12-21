@@ -1,4 +1,6 @@
-import { lazy, Suspense } from 'react';
+import LoginPage from './pages/LoginPage';
+import { WorkspaceProvider, type WorkspaceClient } from './features/workspaces/workspace-client';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from './auth/auth-context';
 import { getHomePathForRole } from './auth/role-home';
@@ -26,32 +28,10 @@ import { OperationsProvider } from './features/operations/operations-context';
 import type { OperationsClient } from './features/operations/types';
 import { RoleGuard } from './router/RoleGuard';
 const AuthenticatedShell = lazy(() => import('./layouts/AuthenticatedShell'));
-import {
-  AccountPage,
-  AdminAuditPage,
-  AdminBranchesPage,
-  AdminPayrollPage,
-  AdminPrivacyPage,
-  AdminSettingsPage,
-  AdminUsersPage,
-  AuthConfirmPage,
-  InstallPwaPage,
-  InventoryPage,
-  KdsPage,
-  LoginPage,
-  ManagerAttendancePage,
-  ManagerSchedulePage,
-  MenuManagePage,
-  FloorplanManagePage,
-  MfaPage,
-  OrderPage,
-  PrivacyPage,
-  ReportsDashboardPage,
-  StaffAttendancePage,
-  StaffPayslipsPage,
-  StaffShiftsPage,
-  CashierPage,
-} from './router/route-loaders';
+import { AuthConfirmPage, InstallPwaPage, MfaPage, rolePages } from './router/route-loaders';
+import { getRoleRoutes } from './router/role-routes';
+import type { AppRole } from './auth/types';
+import { useLocation } from 'react-router';
 
 function RouteLoadingFallback() {
   return (
@@ -75,7 +55,21 @@ function RoleHomeRedirect() {
   return <Navigate to="/login" replace />;
 }
 
+function LegacyPersonalRedirect({ module }: { module: string }) {
+ const { state } = useAuth();
+ const location = useLocation();
+ return state.status === 'authenticated' && state.profile
+   ? <Navigate to={`/${state.profile.role}/${module}${location.search}`} replace />
+   : <RoleHomeRedirect />;
+}
+
+function IdentityBoundary({ children }: { children: ReactNode }) {
+ const {state}=useAuth();
+ return <div key={`${state.profile?.id}:${state.profile?.role}:${state.profile?.branchId}`}>{children}</div>;
+}
+
 export interface AppShellRouterProps {
+  workspaceClient?: WorkspaceClient;
   appEnv: string;
   authClient: AuthClient;
   supabaseClient?: RealtimeClientLike;
@@ -93,6 +87,7 @@ export interface AppShellRouterProps {
 }
 
 export function AppShellRouter({
+  workspaceClient,
   appEnv,
   authClient,
   supabaseClient,
@@ -117,42 +112,21 @@ export function AppShellRouter({
         <Route path="/install" element={<InstallPwaPage />} />
         <Route path="/auth/confirm" element={<AuthConfirmPage />} />
 
-        {/* Single persistent AuthenticatedShell (1 QueryClient + 1 RealtimeProvider) across all role routes */}
-        <Route element={<AuthenticatedShell appEnv={appEnv} supabaseClient={supabaseClient} />}>
-          <Route element={<RoleGuard allowedRoles={['staff', 'manager', 'admin']} />}>
-            <Route path="/staff/order" element={<OrderPage />} />
-            <Route path="/staff/kds" element={<KdsPage />} />
-            <Route path="/staff/cashier" element={<CashierPage />} />
-            <Route path="/staff/shifts" element={<StaffShiftsPage />} />
-            <Route path="/staff/attendance" element={<StaffAttendancePage />} />
-            <Route path="/staff/inventory" element={<InventoryPage />} />
-            <Route path="/staff/payslips" element={<StaffPayslipsPage />} />
-            <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="/account" element={<AccountPage />} />
+        {(['staff', 'manager', 'admin'] as AppRole[]).map(role => (
+          <Route key={role} element={<RoleGuard allowedRoles={[role]} />}>
+            <Route element={<AuthenticatedShell appEnv={appEnv} supabaseClient={supabaseClient} />}>
+              <Route path={`/${role}`} element={<Navigate to={`/${role}/overview`} replace />} />
+              {getRoleRoutes(role).map(route => {
+                const Page = rolePages[route.path]!;
+                return <Route key={route.path} path={route.path} element={<Page />} />;
+              })}
+              {role === 'staff' ? <><Route path="/staff/schedule" element={<Navigate to="/staff/shifts" replace />} /><Route path="/staff/payroll" element={<Navigate to="/staff/payslips" replace />} /></> : null}
+              <Route path={`/${role}/*`} element={<p role="alert">404 ? Kh?ng t?m th?y trang trong khu v?c n?y.</p>} />
+            </Route>
           </Route>
-
-          <Route element={<RoleGuard allowedRoles={['manager', 'admin']} />}>
-            <Route path="/manager/menu" element={<MenuManagePage />} />
-            <Route path="/manager/floorplan" element={<FloorplanManagePage />} />
-            <Route path="/manager/attendance" element={<ManagerAttendancePage />} />
-            <Route path="/manager/overview" element={<ReportsDashboardPage />} />
-            <Route path="/manager/schedule" element={<ManagerSchedulePage />} />
-            <Route path="/manager/inventory" element={<InventoryPage />} />
-            <Route path="/manager/reports" element={<ReportsDashboardPage />} />
-            <Route path="/manager/users" element={<AdminUsersPage />} />
-          </Route>
-
-          <Route element={<RoleGuard allowedRoles={['admin']} />}>
-            <Route path="/admin/overview" element={<ReportsDashboardPage />} />
-            <Route path="/admin/users" element={<AdminUsersPage />} />
-            <Route path="/admin/branches" element={<AdminBranchesPage />} />
-            <Route path="/admin/settings" element={<AdminSettingsPage />} />
-            <Route path="/admin/audit" element={<AdminAuditPage />} />
-            <Route path="/admin/payroll" element={<AdminPayrollPage />} />
-            <Route path="/admin/reports" element={<ReportsDashboardPage />} />
-            <Route path="/admin/privacy" element={<AdminPrivacyPage />} />
-          </Route>
-        </Route>
+        ))}
+        <Route path="/account" element={<LegacyPersonalRedirect module="account" />} />
+        <Route path="/privacy" element={<LegacyPersonalRedirect module="privacy" />} />
 
         <Route path="*" element={<RoleHomeRedirect />} />
       </Routes>
@@ -161,6 +135,7 @@ export function AppShellRouter({
 
   return (
     <AuthProvider client={authClient}>
+      <IdentityBoundary>
       <OperationsProvider
         client={operationsClient}
         offlineStore={offlineStore}
@@ -175,7 +150,7 @@ export function AppShellRouter({
               <PayrollProvider client={payrollClient}>
                 <ReportsProvider client={reportsClient}>
                   <AdminUsersProvider client={adminUsersClient}>
-                    <PrivacyProvider client={privacyClient}>{routes}</PrivacyProvider>
+                    <PrivacyProvider client={privacyClient}><WorkspaceProvider client={workspaceClient}>{routes}</WorkspaceProvider></PrivacyProvider>
                   </AdminUsersProvider>
                 </ReportsProvider>
               </PayrollProvider>
@@ -183,6 +158,7 @@ export function AppShellRouter({
           </SchedulingProvider>
         </AttendanceProvider>
       </OperationsProvider>
+      </IdentityBoundary>
     </AuthProvider>
   );
 }
@@ -190,6 +166,7 @@ export function AppShellRouter({
 export type AppProps = AppShellRouterProps;
 
 export function App({
+  workspaceClient,
   appEnv,
   authClient,
   supabaseClient,
@@ -208,6 +185,7 @@ export function App({
   return (
     <BrowserRouter>
       <AppShellRouter
+        workspaceClient={workspaceClient}
         appEnv={appEnv}
         authClient={authClient}
         supabaseClient={supabaseClient}
